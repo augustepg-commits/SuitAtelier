@@ -1,0 +1,245 @@
+package com.example.data.backup
+
+import com.example.data.local.MaterialEntity
+import com.example.data.local.PedidoEntity
+import com.example.data.local.PedidoItemEntity
+import com.example.data.local.ProductoEntity
+import com.example.data.local.RecetaItemEntity
+import com.example.data.repository.TallerConfig
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class TallerBackupPayload(
+    val version: Int,
+    val fechaExportacionMillis: Long,
+    val config: TallerConfig,
+    val materiales: List<MaterialEntity>,
+    val productos: List<ProductoEntity>,
+    val recetas: List<RecetaItemEntity>,
+    val pedidos: List<PedidoEntity>,
+    val pedidoItems: List<PedidoItemEntity>
+)
+
+object TallerBackupSerializer {
+    private const val BACKUP_FORMAT_TAG = "taller_sastre_giulia_backup"
+    private const val CURRENT_VERSION = 1
+
+    fun toJsonString(payload: TallerBackupPayload): String {
+        val root = JSONObject().apply {
+            put("app", BACKUP_FORMAT_TAG)
+            put("version", payload.version)
+            put("fechaExportacionMillis", payload.fechaExportacionMillis)
+            put("config", JSONObject().apply {
+                put("nombreTaller", payload.config.nombreTaller)
+                put("simboloMoneda", payload.config.simboloMoneda)
+            })
+            put("materiales", JSONArray().apply {
+                payload.materiales.forEach { m ->
+                    put(JSONObject().apply {
+                        put("id", m.id)
+                        put("nombre", m.nombre)
+                        put("unidad", m.unidad)
+                        put("costoUnitario", m.costoUnitario)
+                        put("cantidadDisponible", m.cantidadDisponible)
+                    })
+                }
+            })
+            put("productos", JSONArray().apply {
+                payload.productos.forEach { p ->
+                    put(JSONObject().apply {
+                        put("id", p.id)
+                        put("nombre", p.nombre)
+                        put("genero", p.genero)
+                        put("precioVenta", p.precioVenta)
+                    })
+                }
+            })
+            put("recetas", JSONArray().apply {
+                payload.recetas.forEach { r ->
+                    put(JSONObject().apply {
+                        put("id", r.id)
+                        put("productoId", r.productoId)
+                        put("materialId", r.materialId)
+                        put("cantidadUsada", r.cantidadUsada)
+                    })
+                }
+            })
+            put("pedidos", JSONArray().apply {
+                payload.pedidos.forEach { ped ->
+                    put(JSONObject().apply {
+                        put("id", ped.id)
+                        put("numeroPedido", ped.numeroPedido)
+                        put("clienteNombre", ped.clienteNombre)
+                        put("clienteTelefono", ped.clienteTelefono)
+                        put("notas", ped.notas)
+                        put("pedidoListo", ped.pedidoListo)
+                        put("pagoRecibido", ped.pagoRecibido)
+                        put("montoAbonado", ped.montoAbonado)
+                        put("concretado", ped.concretado)
+                        put("totalVenta", ped.totalVenta)
+                        put("totalCostoMateriales", ped.totalCostoMateriales)
+                        put("gananciaNeta", ped.gananciaNeta)
+                        put("fechaCreacionMillis", ped.fechaCreacionMillis)
+                        if (ped.fechaConcretadoMillis != null) {
+                            put("fechaConcretadoMillis", ped.fechaConcretadoMillis)
+                        } else {
+                            put("fechaConcretadoMillis", JSONObject.NULL)
+                        }
+                    })
+                }
+            })
+            put("pedidoItems", JSONArray().apply {
+                payload.pedidoItems.forEach { item ->
+                    put(JSONObject().apply {
+                        put("id", item.id)
+                        put("pedidoId", item.pedidoId)
+                        put("productoId", item.productoId)
+                        put("nombreProducto", item.nombreProducto)
+                        put("cantidad", item.cantidad)
+                        put("precioUnitario", item.precioUnitario)
+                        put("costoMaterialUnitario", item.costoMaterialUnitario)
+                    })
+                }
+            })
+        }
+        return root.toString(2)
+    }
+
+    fun fromJsonString(jsonText: String): Result<TallerBackupPayload> {
+        return runCatching {
+            val root = JSONObject(jsonText)
+            val appTag = root.optString("app", "")
+            if (appTag != BACKUP_FORMAT_TAG) {
+                throw IllegalArgumentException("El archivo seleccionado no es un respaldo válido del taller.")
+            }
+
+            val version = root.optInt("version", CURRENT_VERSION)
+            val fechaExportacion = root.optLong("fechaExportacionMillis", System.currentTimeMillis())
+
+            val configObj = root.optJSONObject("config")
+            val config = TallerConfig(
+                nombreTaller = configObj?.optString("nombreTaller", "Taller de Corbatines y Tirantes")
+                    ?.takeIf { it.isNotBlank() } ?: "Taller de Corbatines y Tirantes",
+                simboloMoneda = configObj?.optString("simboloMoneda", "$")
+                    ?.takeIf { it.isNotBlank() } ?: "$"
+            )
+
+            val materialesArr = root.getJSONArray("materiales")
+            val materiales = buildList {
+                for (i in 0 until materialesArr.length()) {
+                    val o = materialesArr.getJSONObject(i)
+                    add(
+                        MaterialEntity(
+                            id = o.getInt("id"),
+                            nombre = o.getString("nombre"),
+                            unidad = o.getString("unidad"),
+                            costoUnitario = o.getDouble("costoUnitario"),
+                            cantidadDisponible = o.getDouble("cantidadDisponible")
+                        )
+                    )
+                }
+            }
+
+            val productosArr = root.getJSONArray("productos")
+            val productos = buildList {
+                for (i in 0 until productosArr.length()) {
+                    val o = productosArr.getJSONObject(i)
+                    add(
+                        ProductoEntity(
+                            id = o.getInt("id"),
+                            nombre = o.getString("nombre"),
+                            genero = o.getString("genero"),
+                            precioVenta = o.getDouble("precioVenta")
+                        )
+                    )
+                }
+            }
+
+            val materialIds = materiales.map { it.id }.toSet()
+            val productoIds = productos.map { it.id }.toSet()
+
+            val recetasArr = root.getJSONArray("recetas")
+            val recetas = buildList {
+                for (i in 0 until recetasArr.length()) {
+                    val o = recetasArr.getJSONObject(i)
+                    val prodId = o.getInt("productoId")
+                    val matId = o.getInt("materialId")
+                    if (prodId in productoIds && matId in materialIds) {
+                        add(
+                            RecetaItemEntity(
+                                id = o.getInt("id"),
+                                productoId = prodId,
+                                materialId = matId,
+                                cantidadUsada = o.getDouble("cantidadUsada")
+                            )
+                        )
+                    }
+                }
+            }
+
+            val pedidosArr = root.getJSONArray("pedidos")
+            val pedidos = buildList {
+                for (i in 0 until pedidosArr.length()) {
+                    val o = pedidosArr.getJSONObject(i)
+                    val fechaConcretado = if (o.isNull("fechaConcretadoMillis")) {
+                        null
+                    } else {
+                        o.optLong("fechaConcretadoMillis")
+                    }
+                    add(
+                        PedidoEntity(
+                            id = o.getInt("id"),
+                            numeroPedido = o.getInt("numeroPedido"),
+                            clienteNombre = o.getString("clienteNombre"),
+                            clienteTelefono = o.getString("clienteTelefono"),
+                            notas = o.optString("notas", ""),
+                            pedidoListo = o.getBoolean("pedidoListo"),
+                            pagoRecibido = o.getBoolean("pagoRecibido"),
+                            montoAbonado = o.optDouble("montoAbonado", 0.0),
+                            concretado = o.getBoolean("concretado"),
+                            totalVenta = o.getDouble("totalVenta"),
+                            totalCostoMateriales = o.getDouble("totalCostoMateriales"),
+                            gananciaNeta = o.getDouble("gananciaNeta"),
+                            fechaCreacionMillis = o.getLong("fechaCreacionMillis"),
+                            fechaConcretadoMillis = fechaConcretado
+                        )
+                    )
+                }
+            }
+
+            val pedidoIds = pedidos.map { it.id }.toSet()
+
+            val itemsArr = root.getJSONArray("pedidoItems")
+            val pedidoItems = buildList {
+                for (i in 0 until itemsArr.length()) {
+                    val o = itemsArr.getJSONObject(i)
+                    val pedId = o.getInt("pedidoId")
+                    if (pedId in pedidoIds) {
+                        add(
+                            PedidoItemEntity(
+                                id = o.getInt("id"),
+                                pedidoId = pedId,
+                                productoId = o.getInt("productoId"),
+                                nombreProducto = o.getString("nombreProducto"),
+                                cantidad = o.getInt("cantidad"),
+                                precioUnitario = o.getDouble("precioUnitario"),
+                                costoMaterialUnitario = o.getDouble("costoMaterialUnitario")
+                            )
+                        )
+                    }
+                }
+            }
+
+            TallerBackupPayload(
+                version = version,
+                fechaExportacionMillis = fechaExportacion,
+                config = config,
+                materiales = materiales,
+                productos = productos,
+                recetas = recetas,
+                pedidos = pedidos,
+                pedidoItems = pedidoItems
+            )
+        }
+    }
+}

@@ -1,0 +1,1808 @@
+package com.example.sewingworkshop
+
+import android.content.Context
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// ==========================================
+// 1. TABLAS DE LA BASE DE DATOS (ROOM)
+// ==========================================
+
+@Entity(tableName = "materiales")
+data class MaterialEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val nombre: String,
+    val unidad: String,
+    val costoUnitario: Double,
+    val cantidadDisponible: Double
+)
+
+@Entity(tableName = "productos")
+data class ProductoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val nombre: String,
+    val genero: String,
+    val precioVenta: Double
+)
+
+@Entity(
+    tableName = "recetas",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProductoEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["productoId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = MaterialEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["materialId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("productoId"), Index("materialId")]
+)
+data class RecetaItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val productoId: Int,
+    val materialId: Int,
+    val cantidadUsada: Double
+)
+
+@Entity(tableName = "pedidos")
+data class PedidoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val numeroPedido: Int,
+    val clienteNombre: String,
+    val clienteTelefono: String,
+    val pedidoListo: Boolean = false, // false = En preparación (rojo), true = Listo (verde)
+    val pagoRecibido: Boolean = false, // false = Pago pendiente (rojo), true = Pago recibido (verde)
+    val concretado: Boolean = false, // true cuando ambos verdes están encendidos
+    val totalVenta: Double,
+    val totalCostoMateriales: Double,
+    val gananciaNeta: Double,
+    val fechaCreacionMillis: Long = System.currentTimeMillis(),
+    val fechaConcretadoMillis: Long? = null
+)
+
+@Entity(
+    tableName = "pedido_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = PedidoEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["pedidoId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("pedidoId")]
+)
+data class PedidoItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val pedidoId: Int,
+    val productoId: Int,
+    val nombreProducto: String,
+    val cantidad: Int,
+    val precioUnitario: Double,
+    val costoMaterialUnitario: Double
+)
+
+// ==========================================
+// 2. AYUDANTE DE BASE DE DATOS (DAO)
+// ==========================================
+
+@Dao
+interface TallerDao {
+    // --- Materiales ---
+    @Query("SELECT * FROM materiales ORDER BY id ASC")
+    fun observarMateriales(): Flow<List<MaterialEntity>>
+
+    @Query("SELECT * FROM materiales ORDER BY id ASC")
+    suspend fun obtenerMaterialesAhora(): List<MaterialEntity>
+
+    @Query("SELECT * FROM materiales WHERE id = :id LIMIT 1")
+    suspend fun obtenerMaterialPorId(id: Int): MaterialEntity?
+
+    @Insert
+    suspend fun insertarMaterial(material: MaterialEntity): Long
+
+    @Update
+    suspend fun actualizarMaterial(material: MaterialEntity)
+
+    @Query("UPDATE materiales SET cantidadDisponible = cantidadDisponible - :cantidadRestar WHERE id = :materialId")
+    suspend fun restarCantidadMaterial(materialId: Int, cantidadRestar: Double)
+
+    // --- Productos y Recetas ---
+    @Query("SELECT * FROM productos ORDER BY id ASC")
+    fun observarProductos(): Flow<List<ProductoEntity>>
+
+    @Query("SELECT * FROM productos ORDER BY id ASC")
+    suspend fun obtenerProductosAhora(): List<ProductoEntity>
+
+    @Insert
+    suspend fun insertarProducto(producto: ProductoEntity): Long
+
+    @Update
+    suspend fun actualizarProducto(producto: ProductoEntity)
+
+    @Insert
+    suspend fun insertarRecetaItem(item: RecetaItemEntity)
+
+    @Query("SELECT * FROM recetas WHERE productoId = :productoId")
+    suspend fun obtenerRecetaDeProducto(productoId: Int): List<RecetaItemEntity>
+
+    @Query("DELETE FROM recetas WHERE productoId = :productoId")
+    suspend fun borrarRecetaDeProducto(productoId: Int)
+
+    @Transaction
+    suspend fun guardarProductoConReceta(
+        nombre: String,
+        genero: String,
+        precioVenta: Double,
+        itemsReceta: List<Pair<Int, Double>>
+    ) {
+        val idNuevoProd = insertarProducto(
+            ProductoEntity(
+                nombre = nombre.trim(),
+                genero = genero,
+                precioVenta = precioVenta
+            )
+        ).toInt()
+
+        for ((materialId, cantidadUsada) in itemsReceta) {
+            if (cantidadUsada > 0.0) {
+                insertarRecetaItem(
+                    RecetaItemEntity(
+                        productoId = idNuevoProd,
+                        materialId = materialId,
+                        cantidadUsada = cantidadUsada
+                    )
+                )
+            }
+        }
+    }
+
+    @Transaction
+    suspend fun actualizarProductoConReceta(
+        productoOriginal: ProductoEntity,
+        nuevoNombre: String,
+        nuevoGenero: String,
+        nuevoPrecioVenta: Double,
+        itemsReceta: List<Pair<Int, Double>>
+    ) {
+        actualizarProducto(
+            productoOriginal.copy(
+                nombre = nuevoNombre.trim(),
+                genero = nuevoGenero,
+                precioVenta = nuevoPrecioVenta
+            )
+        )
+        borrarRecetaDeProducto(productoOriginal.id)
+        for ((materialId, cantidadUsada) in itemsReceta) {
+            if (cantidadUsada > 0.0) {
+                insertarRecetaItem(
+                    RecetaItemEntity(
+                        productoId = productoOriginal.id,
+                        materialId = materialId,
+                        cantidadUsada = cantidadUsada
+                    )
+                )
+            }
+        }
+    }
+
+    // --- Pedidos y Ventas Concretadas ---
+    @Query("SELECT * FROM pedidos WHERE concretado = 0 ORDER BY id DESC")
+    fun observarPedidosPendientes(): Flow<List<PedidoEntity>>
+
+    @Query("SELECT * FROM pedidos WHERE concretado = 1 ORDER BY fechaConcretadoMillis DESC, id DESC")
+    fun observarVentasConcretadas(): Flow<List<PedidoEntity>>
+
+    @Query("SELECT * FROM pedido_items")
+    fun observarTodosLosItemsDePedidos(): Flow<List<PedidoItemEntity>>
+
+    @Query("SELECT * FROM pedido_items WHERE pedidoId = :pedidoId")
+    suspend fun obtenerItemsDePedido(pedidoId: Int): List<PedidoItemEntity>
+
+    @Query("SELECT COALESCE(MAX(numeroPedido), 100) FROM pedidos")
+    suspend fun obtenerUltimoNumeroPedido(): Int
+
+    @Insert
+    suspend fun insertarPedido(pedido: PedidoEntity): Long
+
+    @Update
+    suspend fun actualizarPedido(pedido: PedidoEntity)
+
+    @Insert
+    suspend fun insertarPedidoItem(item: PedidoItemEntity)
+
+    @Query("DELETE FROM pedido_items WHERE pedidoId = :pedidoId")
+    suspend fun borrarItemsDePedido(pedidoId: Int)
+
+    @Transaction
+    suspend fun crearPedidoConItems(
+        clienteNombre: String,
+        clienteTelefono: String,
+        itemsSeleccionados: List<Pair<ProductoEntity, Int>>
+    ): Result<PedidoEntity> {
+        if (itemsSeleccionados.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Agrega al menos un producto al pedido."))
+        }
+
+        var totalVenta = 0.0
+        var totalCosto = 0.0
+        val listaParaGuardar = mutableListOf<PedidoItemEntity>()
+
+        for ((producto, cantidad) in itemsSeleccionados) {
+            if (cantidad <= 0) continue
+            val receta = obtenerRecetaDeProducto(producto.id)
+            var costoUnitarioProducto = 0.0
+            for (r in receta) {
+                val mat = obtenerMaterialPorId(r.materialId)
+                if (mat != null) {
+                    costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
+                }
+            }
+            totalVenta += producto.precioVenta * cantidad
+            totalCosto += costoUnitarioProducto * cantidad
+            listaParaGuardar.add(
+                PedidoItemEntity(
+                    pedidoId = 0,
+                    productoId = producto.id,
+                    nombreProducto = "${producto.nombre} (${producto.genero})",
+                    cantidad = cantidad,
+                    precioUnitario = producto.precioVenta,
+                    costoMaterialUnitario = costoUnitarioProducto
+                )
+            )
+        }
+
+        if (listaParaGuardar.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
+        }
+
+        val siguienteNumero = obtenerUltimoNumeroPedido() + 1
+        val nuevoPedido = PedidoEntity(
+            numeroPedido = siguienteNumero,
+            clienteNombre = clienteNombre.trim().ifEmpty { "Cliente sin nombre" },
+            clienteTelefono = clienteTelefono.trim().ifEmpty { "Sin teléfono" },
+            pedidoListo = false,
+            pagoRecibido = false,
+            concretado = false,
+            totalVenta = totalVenta,
+            totalCostoMateriales = totalCosto,
+            gananciaNeta = totalVenta - totalCosto
+        )
+        val idPedido = insertarPedido(nuevoPedido).toInt()
+        for (item in listaParaGuardar) {
+            insertarPedidoItem(item.copy(pedidoId = idPedido))
+        }
+        return Result.success(nuevoPedido.copy(id = idPedido))
+    }
+
+    @Transaction
+    suspend fun editarPedidoPendiente(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevosItems: List<Pair<ProductoEntity, Int>>
+    ): Result<Unit> {
+        if (nuevosItems.isEmpty()) {
+            return Result.failure(IllegalArgumentException("El pedido debe tener al menos un producto."))
+        }
+
+        var totalVenta = 0.0
+        var totalCosto = 0.0
+        val itemsListos = mutableListOf<PedidoItemEntity>()
+
+        for ((producto, cantidad) in nuevosItems) {
+            if (cantidad <= 0) continue
+            val receta = obtenerRecetaDeProducto(producto.id)
+            var costoUnitarioProducto = 0.0
+            for (r in receta) {
+                val mat = obtenerMaterialPorId(r.materialId)
+                if (mat != null) {
+                    costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
+                }
+            }
+            totalVenta += producto.precioVenta * cantidad
+            totalCosto += costoUnitarioProducto * cantidad
+            itemsListos.add(
+                PedidoItemEntity(
+                    pedidoId = pedidoOriginal.id,
+                    productoId = producto.id,
+                    nombreProducto = "${producto.nombre} (${producto.genero})",
+                    cantidad = cantidad,
+                    precioUnitario = producto.precioVenta,
+                    costoMaterialUnitario = costoUnitarioProducto
+                )
+            )
+        }
+
+        if (itemsListos.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
+        }
+
+        borrarItemsDePedido(pedidoOriginal.id)
+        for (item in itemsListos) {
+            insertarPedidoItem(item)
+        }
+
+        actualizarPedido(
+            pedidoOriginal.copy(
+                clienteNombre = nuevoCliente.trim().ifEmpty { "Cliente sin nombre" },
+                clienteTelefono = nuevoTelefono.trim().ifEmpty { "Sin teléfono" },
+                totalVenta = totalVenta,
+                totalCostoMateriales = totalCosto,
+                gananciaNeta = totalVenta - totalCosto
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    @Transaction
+    suspend fun cambiarEstadoPedido(
+        pedido: PedidoEntity,
+        nuevoPedidoListo: Boolean,
+        nuevoPagoRecibido: Boolean
+    ): Result<Boolean> {
+        if (nuevoPedidoListo && nuevoPagoRecibido && !pedido.concretado) {
+            val items = obtenerItemsDePedido(pedido.id)
+            if (items.isEmpty()) {
+                return Result.failure(IllegalStateException("El pedido no tiene productos."))
+            }
+
+            val consumoPorMaterial = mutableMapOf<Int, Double>()
+            var costoRealTotal = 0.0
+
+            for (item in items) {
+                val receta = obtenerRecetaDeProducto(item.productoId)
+                if (receta.isEmpty()) {
+                    return Result.failure(
+                        IllegalStateException("El producto '${item.nombreProducto}' no tiene receta configurada.")
+                    )
+                }
+                for (r in receta) {
+                    val gasto = r.cantidadUsada * item.cantidad
+                    consumoPorMaterial[r.materialId] = (consumoPorMaterial[r.materialId] ?: 0.0) + gasto
+                }
+            }
+
+            for ((materialId, gastoTotal) in consumoPorMaterial) {
+                val mat = obtenerMaterialPorId(materialId)
+                    ?: return Result.failure(IllegalStateException("Falta un material en el inventario."))
+                if (mat.cantidadDisponible + 1e-9 < gastoTotal) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "No alcanza '${mat.nombre}'. Disponible: ${formatearNumero(mat.cantidadDisponible)} ${mat.unidad}, necesario: ${formatearNumero(gastoTotal)} ${mat.unidad}."
+                        )
+                    )
+                }
+                costoRealTotal += gastoTotal * mat.costoUnitario
+            }
+
+            for ((materialId, gastoTotal) in consumoPorMaterial) {
+                restarCantidadMaterial(materialId, gastoTotal)
+            }
+
+            val pedidoConcretado = pedido.copy(
+                pedidoListo = true,
+                pagoRecibido = true,
+                concretado = true,
+                totalCostoMateriales = costoRealTotal,
+                gananciaNeta = pedido.totalVenta - costoRealTotal,
+                fechaConcretadoMillis = System.currentTimeMillis()
+            )
+            actualizarPedido(pedidoConcretado)
+            return Result.success(true)
+        } else {
+            actualizarPedido(
+                pedido.copy(
+                    pedidoListo = nuevoPedidoListo,
+                    pagoRecibido = nuevoPagoRecibido
+                )
+            )
+            return Result.success(false)
+        }
+    }
+}
+
+// ==========================================
+// 3. BASE DE DATOS PRINCIPAL Y DATOS INICIALES
+// ==========================================
+
+@Database(
+    entities = [
+        MaterialEntity::class,
+        ProductoEntity::class,
+        RecetaItemEntity::class,
+        PedidoEntity::class,
+        PedidoItemEntity::class
+    ],
+    version = 2,
+    exportSchema = false
+)
+abstract class TallerDatabase : RoomDatabase() {
+    abstract fun tallerDao(): TallerDao
+
+    companion object {
+        @Volatile
+        private var INSTANCE: TallerDatabase? = null
+
+        fun obtenerInstancia(context: Context): TallerDatabase {
+            return INSTANCE ?: synchronized(this) {
+                val instancia = Room.databaseBuilder(
+                    context.applicationContext,
+                    TallerDatabase::class.java,
+                    "taller_corbatines_tirantes_v2.db"
+                )
+                    .fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                INSTANCE = instancia
+                instancia
+            }
+        }
+    }
+}
+
+suspend fun cargarDatosInicialesSiEstaVacio(dao: TallerDao) {
+    if (dao.obtenerMaterialesAhora().isEmpty()) {
+        val idTela = dao.insertarMaterial(
+            MaterialEntity(nombre = "Tela satinada", unidad = "m", costoUnitario = 4.0, cantidadDisponible = 10.0)
+        ).toInt()
+        val idLiga = dao.insertarMaterial(
+            MaterialEntity(nombre = "Liga elástica", unidad = "m", costoUnitario = 1.5, cantidadDisponible = 20.0)
+        ).toInt()
+        val idMisc = dao.insertarMaterial(
+            MaterialEntity(nombre = "Broches / misceláneos", unidad = "ud", costoUnitario = 0.50, cantidadDisponible = 50.0)
+        ).toInt()
+
+        if (dao.obtenerProductosAhora().isEmpty()) {
+            dao.guardarProductoConReceta(
+                nombre = "Corbatín Clásico",
+                genero = "Caballero",
+                precioVenta = 12.0,
+                itemsReceta = listOf(idTela to 0.20, idLiga to 0.40, idMisc to 1.0)
+            )
+            dao.guardarProductoConReceta(
+                nombre = "Tirante Dama",
+                genero = "Dama",
+                precioVenta = 10.0,
+                itemsReceta = listOf(idTela to 0.15, idLiga to 0.70, idMisc to 2.0)
+            )
+        }
+    }
+}
+
+// ==========================================
+// 4. ACTIVIDAD PRINCIPAL Y PANTALLAS (COMPOSE)
+// ==========================================
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    AppTallerCorbatinesYTirantes()
+                }
+            }
+        }
+    }
+}
+
+private fun parsearDecimal(texto: String): Double? {
+    val limpio = texto.trim().replace(",", ".")
+    if (limpio.isEmpty()) return null
+    return limpio.toDoubleOrNull()
+}
+
+private fun formatearNumero(valor: Double): String {
+    return String.format(Locale.US, "%.2f", valor)
+}
+
+private fun formatearFecha(millis: Long): String {
+    val formato = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+    return formato.format(Date(millis))
+}
+
+private fun obtenerNombreMes(millis: Long): String {
+    val formato = SimpleDateFormat("MMMM yyyy", Locale.forLanguageTag("es-ES"))
+    return formato.format(Date(millis)).replaceFirstChar { it.uppercase() }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppTallerCorbatinesYTirantes() {
+    val contexto = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dao = remember { TallerDatabase.obtenerInstancia(contexto).tallerDao() }
+
+    // Configuración persistente sencilla (nombre del taller y símbolo de moneda)
+    val prefs = remember { contexto.getSharedPreferences("taller_prefs", Context.MODE_PRIVATE) }
+    var nombreTaller by remember {
+        mutableStateOf(prefs.getString("nombre_taller", "Taller de Corbatines y Tirantes") ?: "Taller de Corbatines y Tirantes")
+    }
+    var simboloMoneda by remember {
+        mutableStateOf(prefs.getString("simbolo_moneda", "$") ?: "$")
+    }
+
+    LaunchedEffect(Unit) {
+        cargarDatosInicialesSiEstaVacio(dao)
+    }
+
+    val materiales by dao.observarMateriales().collectAsState(initial = emptyList())
+    val productos by dao.observarProductos().collectAsState(initial = emptyList())
+    val pedidosPendientes by dao.observarPedidosPendientes().collectAsState(initial = emptyList())
+    val ventasConcretadas by dao.observarVentasConcretadas().collectAsState(initial = emptyList())
+    val todosLosItems by dao.observarTodosLosItemsDePedidos().collectAsState(initial = emptyList())
+
+    // 0 = Inventario (izquierda), 1 = Pedidos (centro, por defecto), 2 = Productos (derecha)
+    // 10 = Estadísticas (desde menú hamburguesa), 11 = Configuración (desde menú hamburguesa)
+    var vistaActual by remember { mutableIntStateOf(1) }
+    var mensajeEstado by remember { mutableStateOf("Listo. Todo se guarda en el teléfono.") }
+
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    // Estados para diálogos de edición o detalle
+    var materialAEditar by remember { mutableStateOf<MaterialEntity?>(null) }
+    var productoAEditar by remember { mutableStateOf<ProductoEntity?>(null) }
+    var recetaInicialEdicion by remember { mutableStateOf<Map<Int, String>>(emptyMap()) }
+    var pedidoDetalle by remember { mutableStateOf<PedidoEntity?>(null) }
+    var pedidoAEditar by remember { mutableStateOf<PedidoEntity?>(null) }
+
+    val colorRojo = Color(0xFFD32F2F)
+    val colorVerde = Color(0xFF2E7D32)
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = nombreTaller,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Menú del taller",
+                        fontSize = 13.sp
+                    )
+                    HorizontalDivider()
+                    NavigationDrawerItem(
+                        label = { Text("Estadísticas") },
+                        selected = vistaActual == 10,
+                        onClick = {
+                            vistaActual = 10
+                            scope.launch { drawerState.close() }
+                        }
+                    )
+                    NavigationDrawerItem(
+                        label = { Text("Configuración") },
+                        selected = vistaActual == 11,
+                        onClick = {
+                            vistaActual = 11
+                            scope.launch { drawerState.close() }
+                        }
+                    )
+                }
+            }
+        }
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = when (vistaActual) {
+                                0 -> "Inventario"
+                                1 -> "Pedidos"
+                                2 -> "Productos"
+                                10 -> "Estadísticas"
+                                11 -> "Configuración"
+                                else -> nombreTaller
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = {
+                                scope.launch {
+                                    if (drawerState.isClosed) drawerState.open() else drawerState.close()
+                                }
+                            }
+                        ) {
+                            Text("☰", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = vistaActual == 0,
+                        onClick = { vistaActual = 0 },
+                        label = { Text("Inventario") },
+                        icon = { Text("I") }
+                    )
+                    NavigationBarItem(
+                        selected = vistaActual == 1,
+                        onClick = { vistaActual = 1 },
+                        label = { Text("Pedidos") },
+                        icon = { Text("P") }
+                    )
+                    NavigationBarItem(
+                        selected = vistaActual == 2,
+                        onClick = { vistaActual = 2 },
+                        label = { Text("Productos") },
+                        icon = { Text("R") }
+                    )
+                }
+            }
+        ) { paddingInterno ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingInterno)
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Card {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = mensajeEstado,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                when (vistaActual) {
+                    0 -> PestanaInventario(
+                        materiales = materiales,
+                        moneda = simboloMoneda,
+                        onAgregarMaterial = { nombre, unidad, costo, cantidad ->
+                            scope.launch {
+                                dao.insertarMaterial(
+                                    MaterialEntity(
+                                        nombre = nombre.trim(),
+                                        unidad = unidad.trim().ifEmpty { "ud" },
+                                        costoUnitario = costo,
+                                        cantidadDisponible = cantidad
+                                    )
+                                )
+                                mensajeEstado = "Material '$nombre' agregado al inventario."
+                            }
+                        },
+                        onAbrirEditar = { materialAEditar = it }
+                    )
+
+                    1 -> PestanaPedidos(
+                        productos = productos,
+                        pedidosPendientes = pedidosPendientes,
+                        todosLosItems = todosLosItems,
+                        moneda = simboloMoneda,
+                        colorRojo = colorRojo,
+                        colorVerde = colorVerde,
+                        onCrearPedido = { cliente, telefono, items ->
+                            scope.launch {
+                                val res = dao.crearPedidoConItems(cliente, telefono, items)
+                                res.onSuccess { ped ->
+                                    mensajeEstado = "Pedido #${ped.numeroPedido} creado para ${ped.clienteNombre}."
+                                }.onFailure { err ->
+                                    mensajeEstado = err.message ?: "No se pudo crear el pedido."
+                                }
+                            }
+                        },
+                        onCambiarEstado = { pedido, listo, pagado ->
+                            scope.launch {
+                                val res = dao.cambiarEstadoPedido(pedido, listo, pagado)
+                                res.onSuccess { pasoAVentas ->
+                                    mensajeEstado = if (pasoAVentas) {
+                                        "¡Pedido #${pedido.numeroPedido} listo y pagado! Pasó a Estadísticas/Ventas y se descontó el inventario."
+                                    } else {
+                                        "Estado actualizado para Pedido #${pedido.numeroPedido}."
+                                    }
+                                }.onFailure { err ->
+                                    mensajeEstado = err.message ?: "No se pudo completar el pedido."
+                                }
+                            }
+                        },
+                        onVerDetalle = { pedidoDetalle = it },
+                        onEditarPedido = { pedidoAEditar = it }
+                    )
+
+                    2 -> PestanaProductos(
+                        materiales = materiales,
+                        productos = productos,
+                        moneda = simboloMoneda,
+                        onCrearProducto = { nombre, genero, precio, itemsReceta ->
+                            scope.launch {
+                                dao.guardarProductoConReceta(nombre, genero, precio, itemsReceta)
+                                mensajeEstado = "Producto '$nombre' guardado con su receta."
+                            }
+                        },
+                        onAbrirEditarProducto = { producto ->
+                            scope.launch {
+                                val recetaGuardada = dao.obtenerRecetaDeProducto(producto.id)
+                                recetaInicialEdicion = recetaGuardada.associate {
+                                    it.materialId to formatearNumero(it.cantidadUsada)
+                                }
+                                productoAEditar = producto
+                            }
+                        }
+                    )
+
+                    10 -> PestanaEstadisticas(
+                        ventasConcretadas = ventasConcretadas,
+                        todosLosItems = todosLosItems,
+                        moneda = simboloMoneda,
+                        onVerDetalle = { pedidoDetalle = it }
+                    )
+
+                    11 -> PestanaConfiguracion(
+                        nombreActual = nombreTaller,
+                        monedaActual = simboloMoneda,
+                        onGuardarConfig = { nuevoNombre, nuevaMoneda ->
+                            val limpioNombre = nuevoNombre.trim().ifEmpty { "Taller de Corbatines y Tirantes" }
+                            val limpioMoneda = nuevaMoneda.trim().ifEmpty { "$" }
+                            prefs.edit()
+                                .putString("nombre_taller", limpioNombre)
+                                .putString("simbolo_moneda", limpioMoneda)
+                                .apply()
+                            nombreTaller = limpioNombre
+                            simboloMoneda = limpioMoneda
+                            mensajeEstado = "Configuración guardada."
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    // Diálogo: Ver detalles de un pedido o venta concretada
+    val pedidoParaVer = pedidoDetalle
+    if (pedidoParaVer != null) {
+        val itemsDeEste = todosLosItems.filter { it.pedidoId == pedidoParaVer.id }
+        AlertDialog(
+            onDismissRequest = { pedidoDetalle = null },
+            title = { Text("Pedido #${pedidoParaVer.numeroPedido}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Cliente: ${pedidoParaVer.clienteNombre}", fontWeight = FontWeight.Bold)
+                    Text("Teléfono: ${pedidoParaVer.clienteTelefono}")
+                    Text("Fecha: ${formatearFecha(pedidoParaVer.fechaConcretadoMillis ?: pedidoParaVer.fechaCreacionMillis)}")
+                    HorizontalDivider()
+                    Text("Productos incluidos:", fontWeight = FontWeight.Bold)
+                    for (item in itemsDeEste) {
+                        Text("• ${item.cantidad}x ${item.nombreProducto} ($simboloMoneda${formatearNumero(item.precioUnitario)} c/u)")
+                    }
+                    HorizontalDivider()
+                    Text("Total pedido: $simboloMoneda${formatearNumero(pedidoParaVer.totalVenta)}", fontWeight = FontWeight.Bold)
+                    Text("Costo materiales: $simboloMoneda${formatearNumero(pedidoParaVer.totalCostoMateriales)}")
+                    Text("Ganancia neta: $simboloMoneda${formatearNumero(pedidoParaVer.gananciaNeta)}", fontWeight = FontWeight.Bold)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { pedidoDetalle = null }) {
+                    Text("Cerrar")
+                }
+            }
+        )
+    }
+
+    // Diálogo: Editar pedido pendiente
+    val pedidoEditTarget = pedidoAEditar
+    if (pedidoEditTarget != null) {
+        val itemsActuales = todosLosItems.filter { it.pedidoId == pedidoEditTarget.id }
+        DialogoEditarPedido(
+            pedido = pedidoEditTarget,
+            productos = productos,
+            itemsActuales = itemsActuales,
+            onCerrar = { pedidoAEditar = null },
+            onGuardar = { nuevoCliente, nuevoTel, nuevosItems ->
+                scope.launch {
+                    val res = dao.editarPedidoPendiente(pedidoEditTarget, nuevoCliente, nuevoTel, nuevosItems)
+                    res.onSuccess {
+                        mensajeEstado = "Pedido #${pedidoEditTarget.numeroPedido} actualizado."
+                        pedidoAEditar = null
+                    }.onFailure { err ->
+                        mensajeEstado = err.message ?: "Error al actualizar pedido."
+                    }
+                }
+            }
+        )
+    }
+
+    // Diálogo: Editar material de inventario
+    val editMaterialTarget = materialAEditar
+    if (editMaterialTarget != null) {
+        DialogoEditarMaterial(
+            material = editMaterialTarget,
+            onCerrar = { materialAEditar = null },
+            onGuardarCambios = { nuevoNombre, nuevaUnidad, nuevoCosto, nuevaCantidad ->
+                scope.launch {
+                    dao.actualizarMaterial(
+                        editMaterialTarget.copy(
+                            nombre = nuevoNombre.trim(),
+                            unidad = nuevaUnidad.trim().ifEmpty { "ud" },
+                            costoUnitario = nuevoCosto,
+                            cantidadDisponible = nuevaCantidad
+                        )
+                    )
+                    mensajeEstado = "Se actualizó '$nuevoNombre' en el inventario."
+                    materialAEditar = null
+                }
+            }
+        )
+    }
+
+    // Diálogo: Editar producto y receta
+    val editProductoTarget = productoAEditar
+    if (editProductoTarget != null) {
+        DialogoEditarProductoReceta(
+            producto = editProductoTarget,
+            materiales = materiales,
+            recetaInicial = recetaInicialEdicion,
+            onCerrar = { productoAEditar = null },
+            onGuardarCambios = { nuevoNombre, nuevoGenero, nuevoPrecio, itemsReceta ->
+                scope.launch {
+                    dao.actualizarProductoConReceta(
+                        productoOriginal = editProductoTarget,
+                        nuevoNombre = nuevoNombre,
+                        nuevoGenero = nuevoGenero,
+                        nuevoPrecioVenta = nuevoPrecio,
+                        itemsReceta = itemsReceta
+                    )
+                    mensajeEstado = "Se actualizó la receta de '$nuevoNombre'."
+                    productoAEditar = null
+                }
+            }
+        )
+    }
+}
+
+// ==========================================
+// PANTALLA PEDIDOS (BOTÓN CENTRAL)
+// ==========================================
+
+@Composable
+private fun PestanaPedidos(
+    productos: List<ProductoEntity>,
+    pedidosPendientes: List<PedidoEntity>,
+    todosLosItems: List<PedidoItemEntity>,
+    moneda: String,
+    colorRojo: Color,
+    colorVerde: Color,
+    onCrearPedido: (String, String, List<Pair<ProductoEntity, Int>>) -> Unit,
+    onCambiarEstado: (PedidoEntity, Boolean, Boolean) -> Unit,
+    onVerDetalle: (PedidoEntity) -> Unit,
+    onEditarPedido: (PedidoEntity) -> Unit
+) {
+    var clienteNombre by remember { mutableStateOf("") }
+    var clienteTelefono by remember { mutableStateOf("") }
+    val cantidadesCarrito = remember(productos.size) { mutableStateMapOf<Int, Int>() }
+    var avisoPedido by remember { mutableStateOf<String?>(null) }
+
+    Text(text = "Registrar nuevo pedido", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    OutlinedTextField(
+        value = clienteNombre,
+        onValueChange = { clienteNombre = it },
+        label = { Text("Nombre del cliente") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    OutlinedTextField(
+        value = clienteTelefono,
+        onValueChange = { clienteTelefono = it },
+        label = { Text("Número de teléfono") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Text(text = "Añadir productos al pedido:", fontWeight = FontWeight.Medium)
+
+    for (prod in productos) {
+        val cantActual = cantidadesCarrito[prod.id] ?: 0
+        Card {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("${prod.nombre} (${prod.genero})", fontWeight = FontWeight.Bold)
+                    Text("$moneda${formatearNumero(prod.precioVenta)} c/u", fontSize = 13.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            if (cantActual > 0) cantidadesCarrito[prod.id] = cantActual - 1
+                        }
+                    ) { Text("-") }
+                    Text(
+                        text = "$cantActual",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                    OutlinedButton(
+                        onClick = { cantidadesCarrito[prod.id] = cantActual + 1 }
+                    ) { Text("+") }
+                }
+            }
+        }
+    }
+
+    if (avisoPedido != null) {
+        Text(text = avisoPedido ?: "", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+
+    Button(
+        onClick = {
+            val seleccion = productos.mapNotNull { p ->
+                val c = cantidadesCarrito[p.id] ?: 0
+                if (c > 0) p to c else null
+            }
+            if (seleccion.isEmpty()) {
+                avisoPedido = "Añade al menos 1 producto con el botón '+'."
+            } else {
+                avisoPedido = null
+                onCrearPedido(clienteNombre, clienteTelefono, seleccion)
+                clienteNombre = ""
+                clienteTelefono = ""
+                cantidadesCarrito.clear()
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Guardar Pedido")
+    }
+
+    HorizontalDivider()
+    Text(text = "Pedidos pendientes (${pedidosPendientes.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    if (pedidosPendientes.isEmpty()) {
+        Text("No hay pedidos pendientes por preparar ni cobrar.")
+    } else {
+        for (pedido in pedidosPendientes) {
+            val resumenCantidad = todosLosItems
+                .filter { it.pedidoId == pedido.id }
+                .sumOf { it.cantidad }
+
+            Card {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onVerDetalle(pedido) }
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pedido #${pedido.numeroPedido} • $moneda${formatearNumero(pedido.totalVenta)}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = "${pedido.clienteNombre} (${pedido.clienteTelefono})",
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = "${formatearFecha(pedido.fechaCreacionMillis)} • $resumenCantidad ítem(s) (toca para ver detalle)",
+                                fontSize = 12.sp
+                            )
+                        }
+                        OutlinedButton(onClick = { onEditarPedido(pedido) }) {
+                            Text("Editar")
+                        }
+                    }
+
+                    // Fila 1: Pedido (En preparación [Rojo] / Listo [Verde])
+                    Text(text = "Pedido", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onCambiarEstado(pedido, false, pedido.pagoRecibido) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!pedido.pedidoListo) colorRojo else Color.LightGray,
+                                contentColor = if (!pedido.pedidoListo) Color.White else Color.DarkGray
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Pedido en preparación", fontSize = 12.sp)
+                        }
+
+                        Button(
+                            onClick = { onCambiarEstado(pedido, true, pedido.pagoRecibido) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (pedido.pedidoListo) colorVerde else Color.LightGray,
+                                contentColor = if (pedido.pedidoListo) Color.White else Color.DarkGray
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Pedido Listo", fontSize = 12.sp)
+                        }
+                    }
+
+                    // Fila 2: Pago (Pago pendiente [Rojo] / Pago recibido [Verde])
+                    Text(text = "Pago", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onCambiarEstado(pedido, pedido.pedidoListo, false) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!pedido.pagoRecibido) colorRojo else Color.LightGray,
+                                contentColor = if (!pedido.pagoRecibido) Color.White else Color.DarkGray
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Pago pendiente", fontSize = 12.sp)
+                        }
+
+                        Button(
+                            onClick = { onCambiarEstado(pedido, pedido.pedidoListo, true) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (pedido.pagoRecibido) colorVerde else Color.LightGray,
+                                contentColor = if (pedido.pagoRecibido) Color.White else Color.DarkGray
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Pago recibido", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ==========================================
+// PANTALLA ESTADÍSTICAS (MENÚ HAMBURGUESA)
+// ==========================================
+
+@Composable
+private fun PestanaEstadisticas(
+    ventasConcretadas: List<PedidoEntity>,
+    todosLosItems: List<PedidoItemEntity>,
+    moneda: String,
+    onVerDetalle: (PedidoEntity) -> Unit
+) {
+    val ingresosTotales = ventasConcretadas.sumOf { it.totalVenta }
+    val costosTotales = ventasConcretadas.sumOf { it.totalCostoMateriales }
+    val gananciaNetaTotal = ventasConcretadas.sumOf { it.gananciaNeta }
+
+    Card {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "Ganancia neta concretada: $moneda${formatearNumero(gananciaNetaTotal)}",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Ventas: $moneda${formatearNumero(ingresosTotales)}  |  Materiales: $moneda${formatearNumero(costosTotales)}",
+                fontSize = 13.sp
+            )
+        }
+    }
+
+    Text(text = "Productos más vendidos", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    val idsVentasConcretadas = ventasConcretadas.map { it.id }.toSet()
+    val itemsVendidos = todosLosItems.filter { it.pedidoId in idsVentasConcretadas }
+
+    val rankingProductos = itemsVendidos
+        .groupBy { it.nombreProducto }
+        .mapValues { entry -> entry.value.sumOf { it.cantidad } }
+        .toList()
+        .sortedByDescending { it.second }
+
+    Card {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (rankingProductos.isEmpty()) {
+                Text("Aún no hay productos vendidos concretados.")
+            } else {
+                rankingProductos.take(5).forEachIndexed { index, (nombreProd, totalUnidades) ->
+                    Text(
+                        text = "${index + 1}. $nombreProd — $totalUnidades unidad(es)",
+                        fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+    }
+
+    Text(text = "Épocas con más ventas", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    val rankingEpocas = ventasConcretadas
+        .groupBy { obtenerNombreMes(it.fechaConcretadoMillis ?: it.fechaCreacionMillis) }
+        .mapValues { entry ->
+            val cantidadPedidos = entry.value.size
+            val montoMes = entry.value.sumOf { it.totalVenta }
+            cantidadPedidos to montoMes
+        }
+        .toList()
+        .sortedByDescending { it.second.second }
+
+    Card {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (rankingEpocas.isEmpty()) {
+                Text("Aún no hay historial por meses.")
+            } else {
+                for ((mes, datos) in rankingEpocas) {
+                    Text("• $mes: ${datos.first} pedido(s) • $moneda${formatearNumero(datos.second)}")
+                }
+            }
+        }
+    }
+
+    Text(text = "Ventas concretadas (${ventasConcretadas.size})", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    if (ventasConcretadas.isEmpty()) {
+        Text("Cuando marques un pedido como 'Pedido Listo' y 'Pago recibido', aparecerá aquí.")
+    } else {
+        for (venta in ventasConcretadas) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onVerDetalle(venta) }
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "Pedido #${venta.numeroPedido} • $moneda${formatearNumero(venta.totalVenta)} (Ganancia: $moneda${formatearNumero(venta.gananciaNeta)})",
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "${venta.clienteNombre} (${venta.clienteTelefono})",
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        text = "Concretado: ${formatearFecha(venta.fechaConcretadoMillis ?: venta.fechaCreacionMillis)} • Toca para ver ítems",
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ==========================================
+// PANTALLA CONFIGURACIÓN (MENÚ HAMBURGUESA)
+// ==========================================
+
+@Composable
+private fun PestanaConfiguracion(
+    nombreActual: String,
+    monedaActual: String,
+    onGuardarConfig: (String, String) -> Unit
+) {
+    var nombreInput by remember(nombreActual) { mutableStateOf(nombreActual) }
+    var monedaInput by remember(monedaActual) { mutableStateOf(monedaActual) }
+
+    Text(text = "Ajustes del taller", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    OutlinedTextField(
+        value = nombreInput,
+        onValueChange = { nombreInput = it },
+        label = { Text("Nombre del taller") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    OutlinedTextField(
+        value = monedaInput,
+        onValueChange = { monedaInput = it },
+        label = { Text("Símbolo de moneda (ej. $, Bs)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Button(
+        onClick = { onGuardarConfig(nombreInput, monedaInput) },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Guardar configuración")
+    }
+}
+
+// ==========================================
+// DIÁLOGO EDITAR PEDIDO PENDIENTE
+// ==========================================
+
+@Composable
+private fun DialogoEditarPedido(
+    pedido: PedidoEntity,
+    productos: List<ProductoEntity>,
+    itemsActuales: List<PedidoItemEntity>,
+    onCerrar: () -> Unit,
+    onGuardar: (String, String, List<Pair<ProductoEntity, Int>>) -> Unit
+) {
+    var cliente by remember(pedido.id) { mutableStateOf(pedido.clienteNombre) }
+    var telefono by remember(pedido.id) { mutableStateOf(pedido.clienteTelefono) }
+    val cantidades = remember(pedido.id) {
+        mutableStateMapOf<Int, Int>().apply {
+            for (item in itemsActuales) {
+                put(item.productoId, item.cantidad)
+            }
+        }
+    }
+    var errorMsg by remember(pedido.id) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Editar Pedido #${pedido.numeroPedido}") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = cliente,
+                    onValueChange = { cliente = it },
+                    label = { Text("Nombre del cliente") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = telefono,
+                    onValueChange = { telefono = it },
+                    label = { Text("Teléfono") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Productos del pedido:", fontWeight = FontWeight.Bold)
+                for (prod in productos) {
+                    val c = cantidades[prod.id] ?: 0
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${prod.nombre} (${prod.genero})",
+                            modifier = Modifier.weight(1f).padding(top = 10.dp),
+                            fontSize = 13.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedButton(onClick = { if (c > 0) cantidades[prod.id] = c - 1 }) { Text("-") }
+                            Text("$c", modifier = Modifier.padding(top = 10.dp), fontWeight = FontWeight.Bold)
+                            OutlinedButton(onClick = { cantidades[prod.id] = c + 1 }) { Text("+") }
+                        }
+                    }
+                }
+                if (errorMsg != null) {
+                    Text(errorMsg ?: "", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val nuevos = productos.mapNotNull { p ->
+                        val c = cantidades[p.id] ?: 0
+                        if (c > 0) p to c else null
+                    }
+                    if (nuevos.isEmpty()) {
+                        errorMsg = "Deja al menos 1 producto."
+                    } else {
+                        onGuardar(cliente, telefono, nuevos)
+                    }
+                }
+            ) { Text("Guardar cambios") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar") }
+        }
+    )
+}
+
+// ==========================================
+// PANTALLA INVENTARIO (BOTÓN IZQUIERDO)
+// ==========================================
+
+@Composable
+private fun PestanaInventario(
+    materiales: List<MaterialEntity>,
+    moneda: String,
+    onAgregarMaterial: (String, String, Double, Double) -> Unit,
+    onAbrirEditar: (MaterialEntity) -> Unit
+) {
+    var nombre by remember { mutableStateOf("") }
+    var unidad by remember { mutableStateOf("m") }
+    var costoTexto by remember { mutableStateOf("") }
+    var cantidadTexto by remember { mutableStateOf("") }
+    var avisoForm by remember { mutableStateOf<String?>(null) }
+
+    Text(text = "Inventario actual", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    for (mat in materiales) {
+        Card {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = mat.nombre, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Queda: ${formatearNumero(mat.cantidadDisponible)} ${mat.unidad}  |  Costo: $moneda${formatearNumero(mat.costoUnitario)}/${mat.unidad}",
+                        fontSize = 13.sp
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(onClick = { onAbrirEditar(mat) }) {
+                    Text("Editar")
+                }
+            }
+        }
+    }
+
+    HorizontalDivider()
+    Text(text = "Agregar nuevo material", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    OutlinedTextField(
+        value = nombre,
+        onValueChange = { nombre = it },
+        label = { Text("Nombre (ej. Tela raso, Liga 2cm, Hebilla)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = unidad,
+            onValueChange = { unidad = it },
+            label = { Text("Unidad (m / ud)") },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = costoTexto,
+            onValueChange = { costoTexto = it },
+            label = { Text("Costo unitario") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = cantidadTexto,
+            onValueChange = { cantidadTexto = it },
+            label = { Text("Cantidad") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    if (avisoForm != null) {
+        Text(text = avisoForm ?: "", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+
+    Button(
+        onClick = {
+            val costo = parsearDecimal(costoTexto)
+            val cant = parsearDecimal(cantidadTexto)
+            if (nombre.isBlank()) {
+                avisoForm = "Escribe el nombre del material."
+            } else if (costo == null || costo < 0.0) {
+                avisoForm = "Escribe un costo válido."
+            } else if (cant == null || cant < 0.0) {
+                avisoForm = "Escribe una cantidad válida."
+            } else {
+                avisoForm = null
+                onAgregarMaterial(nombre, unidad, costo, cant)
+                nombre = ""
+                costoTexto = ""
+                cantidadTexto = ""
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Guardar material nuevo")
+    }
+}
+
+@Composable
+private fun DialogoEditarMaterial(
+    material: MaterialEntity,
+    onCerrar: () -> Unit,
+    onGuardarCambios: (String, String, Double, Double) -> Unit
+) {
+    var nombre by remember(material.id) { mutableStateOf(material.nombre) }
+    var unidad by remember(material.id) { mutableStateOf(material.unidad) }
+    var costoTexto by remember(material.id) { mutableStateOf(formatearNumero(material.costoUnitario)) }
+    var cantidadTexto by remember(material.id) { mutableStateOf(formatearNumero(material.cantidadDisponible)) }
+    var errorMsg by remember(material.id) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Editar material") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = unidad, onValueChange = { unidad = it }, label = { Text("Unidad (m, ud...)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = costoTexto, onValueChange = { costoTexto = it }, label = { Text("Costo por unidad") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = cantidadTexto, onValueChange = { cantidadTexto = it }, label = { Text("Cantidad disponible") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                if (errorMsg != null) {
+                    Text(text = errorMsg ?: "", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val costo = parsearDecimal(costoTexto)
+                    val cant = parsearDecimal(cantidadTexto)
+                    if (nombre.isBlank()) {
+                        errorMsg = "El nombre no puede estar vacío."
+                    } else if (costo == null || costo < 0.0) {
+                        errorMsg = "Costo inválido."
+                    } else if (cant == null || cant < 0.0) {
+                        errorMsg = "Cantidad inválida."
+                    } else {
+                        onGuardarCambios(nombre, unidad, costo, cant)
+                    }
+                }
+            ) { Text("Guardar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar") }
+        }
+    )
+}
+
+// ==========================================
+// PANTALLA PRODUCTOS (BOTÓN DERECHO)
+// ==========================================
+
+@Composable
+private fun PestanaProductos(
+    materiales: List<MaterialEntity>,
+    productos: List<ProductoEntity>,
+    moneda: String,
+    onCrearProducto: (String, String, Double, List<Pair<Int, Double>>) -> Unit,
+    onAbrirEditarProducto: (ProductoEntity) -> Unit
+) {
+    var nombreProd by remember { mutableStateOf("") }
+    var genero by remember { mutableStateOf("Caballero") }
+    var precioTexto by remember { mutableStateOf("") }
+    val cantidadesPorMaterial = remember(materiales.size) { mutableStateMapOf<Int, String>() }
+    var avisoProd by remember { mutableStateOf<String?>(null) }
+
+    Text(text = "Productos y recetas", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    for (prod in productos) {
+        Card {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "${prod.nombre} (${prod.genero})", fontWeight = FontWeight.Bold)
+                    Text(text = "Precio de venta: $moneda${formatearNumero(prod.precioVenta)}", fontSize = 13.sp)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                OutlinedButton(onClick = { onAbrirEditarProducto(prod) }) {
+                    Text("Editar receta")
+                }
+            }
+        }
+    }
+
+    HorizontalDivider()
+    Text(text = "Crear corbatín o tirante", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+
+    OutlinedTextField(
+        value = nombreProd,
+        onValueChange = { nombreProd = it },
+        label = { Text("Nombre (ej. Corbatín Caballero, Tirante Dama)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = genero == "Caballero", onClick = { genero = "Caballero" }, label = { Text("Caballero") })
+        FilterChip(selected = genero == "Dama", onClick = { genero = "Dama" }, label = { Text("Dama") })
+    }
+
+    OutlinedTextField(
+        value = precioTexto,
+        onValueChange = { precioTexto = it },
+        label = { Text("Precio de venta") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth()
+    )
+
+    Text(text = "¿Cuánto material gasta cada unidad?", fontWeight = FontWeight.Medium)
+
+    for (mat in materiales) {
+        val valorActual = cantidadesPorMaterial[mat.id] ?: ""
+        OutlinedTextField(
+            value = valorActual,
+            onValueChange = { cantidadesPorMaterial[mat.id] = it },
+            label = { Text("${mat.nombre} (${mat.unidad} usados)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+
+    if (avisoProd != null) {
+        Text(text = avisoProd ?: "", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+
+    Button(
+        onClick = {
+            val precio = parsearDecimal(precioTexto)
+            if (nombreProd.isBlank()) {
+                avisoProd = "Escribe el nombre del producto."
+            } else if (precio == null || precio <= 0.0) {
+                avisoProd = "Escribe un precio de venta mayor a 0."
+            } else {
+                val items = mutableListOf<Pair<Int, Double>>()
+                for (mat in materiales) {
+                    val cant = parsearDecimal(cantidadesPorMaterial[mat.id] ?: "")
+                    if (cant != null && cant > 0.0) {
+                        items.add(mat.id to cant)
+                    }
+                }
+                if (items.isEmpty()) {
+                    avisoProd = "Indica al menos un material con cantidad mayor a 0."
+                } else {
+                    avisoProd = null
+                    onCrearProducto(nombreProd, genero, precio, items)
+                    nombreProd = ""
+                    precioTexto = ""
+                    cantidadesPorMaterial.clear()
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Guardar producto y receta")
+    }
+}
+
+@Composable
+private fun DialogoEditarProductoReceta(
+    producto: ProductoEntity,
+    materiales: List<MaterialEntity>,
+    recetaInicial: Map<Int, String>,
+    onCerrar: () -> Unit,
+    onGuardarCambios: (String, String, Double, List<Pair<Int, Double>>) -> Unit
+) {
+    var nombre by remember(producto.id) { mutableStateOf(producto.nombre) }
+    var genero by remember(producto.id) { mutableStateOf(producto.genero) }
+    var precioTexto by remember(producto.id) { mutableStateOf(formatearNumero(producto.precioVenta)) }
+    val cantidadesEditadas = remember(producto.id, recetaInicial) {
+        mutableStateMapOf<Int, String>().apply {
+            for (mat in materiales) {
+                put(mat.id, recetaInicial[mat.id] ?: "")
+            }
+        }
+    }
+    var errorMsg by remember(producto.id) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = { Text("Editar producto y receta") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(value = nombre, onValueChange = { nombre = it }, label = { Text("Nombre del producto") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = genero == "Caballero", onClick = { genero = "Caballero" }, label = { Text("Caballero") })
+                    FilterChip(selected = genero == "Dama", onClick = { genero = "Dama" }, label = { Text("Dama") })
+                }
+                OutlinedTextField(value = precioTexto, onValueChange = { precioTexto = it }, label = { Text("Precio de venta") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                Text(text = "Consumo por unidad (pon 0 o vacío para quitar):", fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                for (mat in materiales) {
+                    OutlinedTextField(
+                        value = cantidadesEditadas[mat.id] ?: "",
+                        onValueChange = { cantidadesEditadas[mat.id] = it },
+                        label = { Text("${mat.nombre} (${mat.unidad})") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (errorMsg != null) {
+                    Text(text = errorMsg ?: "", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val precio = parsearDecimal(precioTexto)
+                    if (nombre.isBlank()) {
+                        errorMsg = "El nombre no puede estar vacío."
+                    } else if (precio == null || precio <= 0.0) {
+                        errorMsg = "Escribe un precio válido mayor a 0."
+                    } else {
+                        val items = mutableListOf<Pair<Int, Double>>()
+                        for (mat in materiales) {
+                            val cant = parsearDecimal(cantidadesEditadas[mat.id] ?: "")
+                            if (cant != null && cant > 0.0) {
+                                items.add(mat.id to cant)
+                            }
+                        }
+                        if (items.isEmpty()) {
+                            errorMsg = "Deja al menos un material mayor a 0."
+                        } else {
+                            onGuardarCambios(nombre, genero, precio, items)
+                        }
+                    }
+                }
+            ) { Text("Guardar receta") }
+        },
+        dismissButton = {
+            TextButton(onClick = onCerrar) { Text("Cancelar") }
+        }
+    )
+}
+
+@Preview(name = "Pestaña Pedidos", showBackground = true)
+@Composable
+fun PestanaPedidosPreview() {
+    MaterialTheme {
+        Surface {
+            PestanaPedidos(
+                productos = listOf(
+                    ProductoEntity(id = 1, nombre = "Corbatín Clásico", genero = "Caballero", precioVenta = 12.0),
+                    ProductoEntity(id = 2, nombre = "Tirante Dama", genero = "Dama", precioVenta = 10.0)
+                ),
+                pedidosPendientes = listOf(
+                    PedidoEntity(
+                        id = 1,
+                        numeroPedido = 101,
+                        clienteNombre = "Juan Pérez",
+                        clienteTelefono = "555-1234",
+                        pedidoListo = false,
+                        pagoRecibido = false,
+                        totalVenta = 24.0,
+                        totalCostoMateriales = 8.0,
+                        gananciaNeta = 16.0
+                    )
+                ),
+                todosLosItems = listOf(
+                    PedidoItemEntity(
+                        id = 1,
+                        pedidoId = 1,
+                        productoId = 1,
+                        nombreProducto = "Corbatín Clásico (Caballero)",
+                        cantidad = 2,
+                        precioUnitario = 12.0,
+                        costoMaterialUnitario = 4.0
+                    )
+                ),
+                moneda = "$",
+                colorRojo = Color(0xFFD32F2F),
+                colorVerde = Color(0xFF2E7D32),
+                onCrearPedido = { _, _, _ -> },
+                onCambiarEstado = { _, _, _ -> },
+                onVerDetalle = {},
+                onEditarPedido = {}
+            )
+        }
+    }
+}
+

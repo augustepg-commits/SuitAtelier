@@ -1,0 +1,669 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.TallerDestination
+import com.example.ui.TallerViewModel
+import com.example.ui.components.DialogoDetallePedido
+import com.example.ui.components.DialogoEditarMaterial
+import com.example.ui.components.DialogoEditarPedido
+import com.example.ui.components.DialogoEditarProductoReceta
+import com.example.ui.components.DialogoNotasPedido
+import com.example.ui.screens.ConfiguracionScreen
+import com.example.ui.screens.EstadisticasScreen
+import com.example.ui.screens.InventarioScreen
+import com.example.ui.screens.PedidosScreen
+import com.example.ui.screens.ProductosScreen
+import com.example.ui.screens.RespaldoScreen
+import com.example.ui.theme.GiuliaTaupeBrand
+import com.example.ui.theme.StatusPendingRed
+import com.example.ui.theme.StatusPendingRedContainer
+import com.example.ui.theme.TallerSastreTheme
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            TallerSastreTheme {
+                AppTallerCorbatinesYTirantes()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppTallerCorbatinesYTirantes(
+    viewModel: TallerViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+
+    val navegarDesdeDrawer: (TallerDestination) -> Unit = { destino ->
+        viewModel.seleccionarVista(destino)
+        scope.launch { drawerState.close() }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .background(GiuliaTaupeBrand)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_giulia_banner),
+                        contentDescription = "Logo Giulia Modisteria",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(bottom = 36.dp, top = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.58f)
+                                    ),
+                                    startY = 180f
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Text(
+                            text = uiState.nombreTaller,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Menú del taller",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                NavigationDrawerItem(
+                    label = { Text("Pedidos") },
+                    icon = { Icon(Icons.Rounded.ReceiptLong, contentDescription = null) },
+                    selected = uiState.vistaActual == TallerDestination.PEDIDOS,
+                    onClick = { navegarDesdeDrawer(TallerDestination.PEDIDOS) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_orders_item")
+                )
+                NavigationDrawerItem(
+                    label = { Text("Inventario") },
+                    icon = { Icon(Icons.Rounded.Inventory2, contentDescription = null) },
+                    selected = uiState.vistaActual == TallerDestination.INVENTARIO,
+                    onClick = { navegarDesdeDrawer(TallerDestination.INVENTARIO) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_inventory_item")
+                )
+                NavigationDrawerItem(
+                    label = { Text("Productos") },
+                    icon = { Icon(Icons.Rounded.Checkroom, contentDescription = null) },
+                    selected = uiState.vistaActual == TallerDestination.PRODUCTOS,
+                    onClick = { navegarDesdeDrawer(TallerDestination.PRODUCTOS) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_products_item")
+                )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp, horizontal = 16.dp))
+
+                NavigationDrawerItem(
+                    label = { Text("Estadísticas") },
+                    icon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
+                    selected = uiState.vistaActual == TallerDestination.ESTADISTICAS,
+                    onClick = { navegarDesdeDrawer(TallerDestination.ESTADISTICAS) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_stats_item")
+                )
+                NavigationDrawerItem(
+                    label = { Text("Respaldo y datos") },
+                    icon = { Icon(Icons.Rounded.Backup, contentDescription = null) },
+                    selected = uiState.vistaActual == TallerDestination.RESPALDO,
+                    onClick = { navegarDesdeDrawer(TallerDestination.RESPALDO) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_backup_item")
+                )
+                NavigationDrawerItem(
+                    label = { Text("Configuración") },
+                    icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                    selected = uiState.vistaActual == TallerDestination.CONFIGURACION,
+                    onClick = { navegarDesdeDrawer(TallerDestination.CONFIGURACION) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_settings_item")
+                )
+            }
+        }
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val usarNavigationRail = maxWidth >= 600.dp
+
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (usarNavigationRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+                        NavigationRailItem(
+                            selected = uiState.vistaActual == TallerDestination.INVENTARIO,
+                            onClick = { viewModel.seleccionarVista(TallerDestination.INVENTARIO) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.vistaActual == TallerDestination.INVENTARIO) {
+                                        Icons.Rounded.Inventory2
+                                    } else {
+                                        Icons.Outlined.Inventory2
+                                    },
+                                    contentDescription = "Inventario"
+                                )
+                            },
+                            label = { Text("Inventario") },
+                            modifier = Modifier.testTag("rail_inventory_item")
+                        )
+                        NavigationRailItem(
+                            selected = uiState.vistaActual == TallerDestination.PEDIDOS,
+                            onClick = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) },
+                            colors = NavigationRailItemDefaults.colors(
+                                indicatorColor = Color.Transparent,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            icon = {
+                                PedidosCirculoIcono(
+                                    seleccionado = uiState.vistaActual == TallerDestination.PEDIDOS,
+                                    cantidadPendientes = uiState.pedidosPendientes.size
+                                )
+                            },
+                            label = { Text("Pedidos") },
+                            modifier = Modifier.testTag("rail_orders_item")
+                        )
+                        NavigationRailItem(
+                            selected = uiState.vistaActual == TallerDestination.PRODUCTOS,
+                            onClick = { viewModel.seleccionarVista(TallerDestination.PRODUCTOS) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (uiState.vistaActual == TallerDestination.PRODUCTOS) {
+                                        Icons.Rounded.Checkroom
+                                    } else {
+                                        Icons.Outlined.Checkroom
+                                    },
+                                    contentDescription = "Productos"
+                                )
+                            },
+                            label = { Text("Productos") },
+                            modifier = Modifier.testTag("rail_products_item")
+                        )
+                    }
+                }
+
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    contentWindowInsets = WindowInsets.safeDrawing,
+                    topBar = {
+                        TopAppBar(
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                titleContentColor = MaterialTheme.colorScheme.onSurface
+                            ),
+                            title = {
+                                Column {
+                                    Text(
+                                        text = uiState.vistaActual.titulo,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = uiState.nombreTaller,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            },
+                            navigationIcon = {
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            if (drawerState.isClosed) drawerState.open() else drawerState.close()
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("drawer_menu_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Menu,
+                                        contentDescription = "Abrir menú del taller"
+                                    )
+                                }
+                            }
+                        )
+                    },
+                    bottomBar = {
+                        if (!usarNavigationRail) {
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                windowInsets = WindowInsets.navigationBars
+                            ) {
+                                NavigationBarItem(
+                                    selected = uiState.vistaActual == TallerDestination.INVENTARIO,
+                                    onClick = { viewModel.seleccionarVista(TallerDestination.INVENTARIO) },
+                                    label = { Text("Inventario") },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (uiState.vistaActual == TallerDestination.INVENTARIO) {
+                                                Icons.Rounded.Inventory2
+                                            } else {
+                                                Icons.Outlined.Inventory2
+                                            },
+                                            contentDescription = "Inventario"
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("bottom_nav_inventory")
+                                )
+                                NavigationBarItem(
+                                    selected = uiState.vistaActual == TallerDestination.PEDIDOS,
+                                    onClick = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        indicatorColor = Color.Transparent,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
+                                    label = { Text("Pedidos") },
+                                    icon = {
+                                        PedidosCirculoIcono(
+                                            seleccionado = uiState.vistaActual == TallerDestination.PEDIDOS,
+                                            cantidadPendientes = uiState.pedidosPendientes.size
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("bottom_nav_orders")
+                                )
+                                NavigationBarItem(
+                                    selected = uiState.vistaActual == TallerDestination.PRODUCTOS,
+                                    onClick = { viewModel.seleccionarVista(TallerDestination.PRODUCTOS) },
+                                    label = { Text("Productos") },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (uiState.vistaActual == TallerDestination.PRODUCTOS) {
+                                                Icons.Rounded.Checkroom
+                                            } else {
+                                                Icons.Outlined.Checkroom
+                                            },
+                                            contentDescription = "Productos"
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("bottom_nav_products")
+                                )
+                            }
+                        }
+                    }
+                ) { paddingInterno ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(paddingInterno)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 680.dp)
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                color = if (uiState.esErrorMensaje) {
+                                    StatusPendingRedContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                },
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("status_banner")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.esErrorMensaje) {
+                                            Icons.Rounded.ErrorOutline
+                                        } else {
+                                            Icons.Rounded.CheckCircleOutline
+                                        },
+                                        contentDescription = null,
+                                        tint = if (uiState.esErrorMensaje) {
+                                            StatusPendingRed
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = uiState.mensajeEstado,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (uiState.esErrorMensaje) {
+                                            StatusPendingRed
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        }
+                                    )
+                                }
+                            }
+
+                            when (uiState.vistaActual) {
+                                TallerDestination.INVENTARIO -> InventarioScreen(
+                                    materiales = uiState.materiales,
+                                    moneda = uiState.simboloMoneda,
+                                    onAgregarMaterial = viewModel::agregarMaterial,
+                                    onAbrirEditar = viewModel::abrirEditarMaterial
+                                )
+
+                                TallerDestination.PEDIDOS -> PedidosScreen(
+                                    productos = uiState.productos,
+                                    pedidosPendientes = uiState.pedidosPendientes,
+                                    todosLosItems = uiState.todosLosItems,
+                                    moneda = uiState.simboloMoneda,
+                                    onCrearPedido = viewModel::crearPedido,
+                                    onCambiarEstado = viewModel::cambiarEstadoPedido,
+                                    onMarcarPagoNoRecibido = viewModel::marcarPagoNoRecibido,
+                                    onActualizarAbono = viewModel::actualizarAbonoPedido,
+                                    onVerDetalle = viewModel::abrirDetallePedido,
+                                    onEditarPedido = viewModel::abrirEditarPedido,
+                                    onAbrirNotas = viewModel::abrirNotasPedido
+                                )
+
+                                TallerDestination.PRODUCTOS -> ProductosScreen(
+                                    materiales = uiState.materiales,
+                                    productos = uiState.productos,
+                                    recetas = uiState.recetas,
+                                    moneda = uiState.simboloMoneda,
+                                    onCrearProducto = viewModel::crearProducto,
+                                    onAbrirEditarProducto = viewModel::abrirEditarProducto
+                                )
+
+                                TallerDestination.ESTADISTICAS -> EstadisticasScreen(
+                                    ventasConcretadas = uiState.ventasConcretadas,
+                                    todosLosItems = uiState.todosLosItems,
+                                    moneda = uiState.simboloMoneda,
+                                    onVerDetalle = viewModel::abrirDetallePedido,
+                                    onEditarVenta = viewModel::abrirEditarPedido,
+                                    onEliminarVenta = viewModel::eliminarPedidoPendiente,
+                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                )
+
+                                TallerDestination.CONFIGURACION -> ConfiguracionScreen(
+                                    nombreActual = uiState.nombreTaller,
+                                    monedaActual = uiState.simboloMoneda,
+                                    onGuardarConfig = viewModel::guardarConfiguracion,
+                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                )
+
+                                TallerDestination.RESPALDO -> RespaldoScreen(
+                                    cantidadMateriales = uiState.materiales.size,
+                                    cantidadProductos = uiState.productos.size,
+                                    cantidadPedidosPendientes = uiState.pedidosPendientes.size,
+                                    cantidadVentasConcretadas = uiState.ventasConcretadas.size,
+                                    ocupado = uiState.ocupadoRespaldo,
+                                    respaldoPendienteConfirmar = uiState.respaldoPendienteConfirmar,
+                                    sugerirNombreArchivo = viewModel::sugerirNombreArchivoRespaldo,
+                                    onExportarAUri = viewModel::exportarRespaldoAUri,
+                                    onCompartirArchivo = viewModel::prepararCompartirRespaldo,
+                                    onCargarDesdeUri = viewModel::cargarRespaldoDesdeUri,
+                                    onConfirmarRestaurar = viewModel::confirmarRestaurarRespaldo,
+                                    onCancelarConfirmacion = viewModel::cancelarConfirmacionRespaldo,
+                                    onErrorLocal = viewModel::reportarErrorMensaje,
+                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                )
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val pedidoParaVer = uiState.pedidoDetalle
+    if (pedidoParaVer != null) {
+        val itemsDeEste = uiState.todosLosItems.filter { it.pedidoId == pedidoParaVer.id }
+        DialogoDetallePedido(
+            pedido = pedidoParaVer,
+            items = itemsDeEste,
+            moneda = uiState.simboloMoneda,
+            onCerrar = viewModel::cerrarDetallePedido
+        )
+    }
+
+    val pedidoNotasTarget = uiState.pedidoNotasTarget
+    if (pedidoNotasTarget != null) {
+        DialogoNotasPedido(
+            pedido = pedidoNotasTarget,
+            onCerrar = viewModel::cerrarNotasPedido,
+            onGuardar = { notas ->
+                viewModel.guardarNotasPedido(pedidoNotasTarget, notas)
+            }
+        )
+    }
+
+    val pedidoEditTarget = uiState.pedidoAEditar
+    if (pedidoEditTarget != null) {
+        val itemsActuales = uiState.todosLosItems.filter { it.pedidoId == pedidoEditTarget.id }
+        DialogoEditarPedido(
+            pedido = pedidoEditTarget,
+            productos = uiState.productos,
+            itemsActuales = itemsActuales,
+            onCerrar = viewModel::cerrarEditarPedido,
+            onGuardar = { nuevoCliente, nuevoTel, nuevosItems ->
+                viewModel.guardarPedidoEditado(pedidoEditTarget, nuevoCliente, nuevoTel, nuevosItems)
+            },
+            onEliminar = {
+                viewModel.eliminarPedidoPendiente(pedidoEditTarget)
+            },
+            onDevolverAPendientes = if (pedidoEditTarget.concretado) {
+                { viewModel.devolverVentaAPendientes(pedidoEditTarget) }
+            } else {
+                null
+            }
+        )
+    }
+
+    val editMaterialTarget = uiState.materialAEditar
+    if (editMaterialTarget != null) {
+        DialogoEditarMaterial(
+            material = editMaterialTarget,
+            onCerrar = viewModel::cerrarEditarMaterial,
+            onGuardarCambios = { nuevoNombre, nuevaUnidad, nuevoCosto, nuevaCantidad ->
+                viewModel.guardarMaterialEditado(
+                    original = editMaterialTarget,
+                    nuevoNombre = nuevoNombre,
+                    nuevaUnidad = nuevaUnidad,
+                    nuevoCosto = nuevoCosto,
+                    nuevaCantidad = nuevaCantidad
+                )
+            },
+            onEliminar = {
+                viewModel.eliminarMaterial(editMaterialTarget)
+            }
+        )
+    }
+
+    val editProductoTarget = uiState.productoAEditar
+    if (editProductoTarget != null) {
+        DialogoEditarProductoReceta(
+            producto = editProductoTarget,
+            materiales = uiState.materiales,
+            recetaInicial = uiState.recetaInicialEdicion,
+            onCerrar = viewModel::cerrarEditarProducto,
+            onGuardarCambios = { nuevoNombre, nuevoGenero, nuevoPrecio, itemsReceta ->
+                viewModel.guardarProductoEditado(
+                    original = editProductoTarget,
+                    nuevoNombre = nuevoNombre,
+                    nuevoGenero = nuevoGenero,
+                    nuevoPrecio = nuevoPrecio,
+                    itemsReceta = itemsReceta
+                )
+            },
+            onEliminar = {
+                viewModel.eliminarProductoConReceta(editProductoTarget)
+            }
+        )
+    }
+}
+
+@Composable
+private fun PedidosCirculoIcono(
+    seleccionado: Boolean,
+    cantidadPendientes: Int
+) {
+    BadgedBox(
+        badge = {
+            if (cantidadPendientes > 0) {
+                Badge(
+                    containerColor = StatusPendingRed,
+                    contentColor = Color.White
+                ) {
+                    Text("$cantidadPendientes")
+                }
+            }
+        }
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = if (seleccionado) MaterialTheme.colorScheme.primary else GiuliaTaupeBrand,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            border = BorderStroke(
+                width = if (seleccionado) 2.dp else 1.5.dp,
+                color = if (seleccionado) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                }
+            ),
+            shadowElevation = if (seleccionado) 4.dp else 2.dp,
+            modifier = Modifier.size(42.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (seleccionado) {
+                        Icons.Rounded.ReceiptLong
+                    } else {
+                        Icons.Outlined.ReceiptLong
+                    },
+                    contentDescription = "Pedidos",
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+    }
+}
+

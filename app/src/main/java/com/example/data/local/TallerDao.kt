@@ -1,0 +1,574 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import com.example.util.formatearNumero
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TallerDao {
+    // --- Materiales ---
+    @Query("SELECT * FROM materiales ORDER BY id ASC")
+    fun observarMateriales(): Flow<List<MaterialEntity>>
+
+    @Query("SELECT * FROM materiales ORDER BY id ASC")
+    suspend fun obtenerMaterialesAhora(): List<MaterialEntity>
+
+    @Query("SELECT * FROM materiales WHERE id = :id LIMIT 1")
+    suspend fun obtenerMaterialPorId(id: Int): MaterialEntity?
+
+    @Insert
+    suspend fun insertarMaterial(material: MaterialEntity): Long
+
+    @Update
+    suspend fun actualizarMaterial(material: MaterialEntity)
+
+    @Query("UPDATE materiales SET cantidadDisponible = cantidadDisponible - :cantidadRestar WHERE id = :materialId")
+    suspend fun restarCantidadMaterial(materialId: Int, cantidadRestar: Double)
+
+    @Query("SELECT COUNT(*) FROM recetas WHERE materialId = :materialId")
+    suspend fun contarRecetasConMaterial(materialId: Int): Int
+
+    @Query("DELETE FROM materiales WHERE id = :materialId")
+    suspend fun eliminarMaterialPorId(materialId: Int)
+
+    @Transaction
+    suspend fun eliminarMaterialYContarRecetas(materialId: Int): Int {
+        val recetasAfectadas = contarRecetasConMaterial(materialId)
+        eliminarMaterialPorId(materialId)
+        return recetasAfectadas
+    }
+
+    // --- Productos y Recetas ---
+    @Query("SELECT * FROM productos ORDER BY id ASC")
+    fun observarProductos(): Flow<List<ProductoEntity>>
+
+    @Query("SELECT * FROM productos ORDER BY id ASC")
+    suspend fun obtenerProductosAhora(): List<ProductoEntity>
+
+    @Query("SELECT * FROM recetas")
+    fun observarTodasLasRecetas(): Flow<List<RecetaItemEntity>>
+
+    @Insert
+    suspend fun insertarProducto(producto: ProductoEntity): Long
+
+    @Update
+    suspend fun actualizarProducto(producto: ProductoEntity)
+
+    @Insert
+    suspend fun insertarRecetaItem(item: RecetaItemEntity)
+
+    @Query("SELECT * FROM recetas WHERE productoId = :productoId")
+    suspend fun obtenerRecetaDeProducto(productoId: Int): List<RecetaItemEntity>
+
+    @Query("DELETE FROM recetas WHERE productoId = :productoId")
+    suspend fun borrarRecetaDeProducto(productoId: Int)
+
+    @Transaction
+    suspend fun guardarProductoConReceta(
+        nombre: String,
+        genero: String,
+        precioVenta: Double,
+        itemsReceta: List<Pair<Int, Double>>
+    ) {
+        val idNuevoProd = insertarProducto(
+            ProductoEntity(
+                nombre = nombre.trim(),
+                genero = genero,
+                precioVenta = precioVenta
+            )
+        ).toInt()
+
+        for ((materialId, cantidadUsada) in itemsReceta) {
+            if (cantidadUsada > 0.0) {
+                insertarRecetaItem(
+                    RecetaItemEntity(
+                        productoId = idNuevoProd,
+                        materialId = materialId,
+                        cantidadUsada = cantidadUsada
+                    )
+                )
+            }
+        }
+    }
+
+    @Transaction
+    suspend fun actualizarProductoConReceta(
+        productoOriginal: ProductoEntity,
+        nuevoNombre: String,
+        nuevoGenero: String,
+        nuevoPrecioVenta: Double,
+        itemsReceta: List<Pair<Int, Double>>
+    ) {
+        actualizarProducto(
+            productoOriginal.copy(
+                nombre = nuevoNombre.trim(),
+                genero = nuevoGenero,
+                precioVenta = nuevoPrecioVenta
+            )
+        )
+        borrarRecetaDeProducto(productoOriginal.id)
+        for ((materialId, cantidadUsada) in itemsReceta) {
+            if (cantidadUsada > 0.0) {
+                insertarRecetaItem(
+                    RecetaItemEntity(
+                        productoId = productoOriginal.id,
+                        materialId = materialId,
+                        cantidadUsada = cantidadUsada
+                    )
+                )
+            }
+        }
+    }
+
+    @Query("DELETE FROM productos WHERE id = :productoId")
+    suspend fun eliminarProductoPorId(productoId: Int)
+
+    @Transaction
+    suspend fun eliminarProductoConReceta(productoId: Int) {
+        borrarRecetaDeProducto(productoId)
+        eliminarProductoPorId(productoId)
+    }
+
+    // --- Pedidos y Ventas Concretadas ---
+    @Query("SELECT * FROM pedidos WHERE concretado = 0 ORDER BY id DESC")
+    fun observarPedidosPendientes(): Flow<List<PedidoEntity>>
+
+    @Query("SELECT * FROM pedidos WHERE concretado = 1 ORDER BY fechaConcretadoMillis DESC, id DESC")
+    fun observarVentasConcretadas(): Flow<List<PedidoEntity>>
+
+    @Query("SELECT * FROM pedido_items")
+    fun observarTodosLosItemsDePedidos(): Flow<List<PedidoItemEntity>>
+
+    @Query("SELECT * FROM pedido_items WHERE pedidoId = :pedidoId")
+    suspend fun obtenerItemsDePedido(pedidoId: Int): List<PedidoItemEntity>
+
+    @Query("SELECT COALESCE(MAX(numeroPedido), 100) FROM pedidos")
+    suspend fun obtenerUltimoNumeroPedido(): Int
+
+    @Insert
+    suspend fun insertarPedido(pedido: PedidoEntity): Long
+
+    @Update
+    suspend fun actualizarPedido(pedido: PedidoEntity)
+
+    @Query("DELETE FROM pedidos WHERE id = :pedidoId AND concretado = 0")
+    suspend fun eliminarPedidoPendiente(pedidoId: Int)
+
+    @Insert
+    suspend fun insertarPedidoItem(item: PedidoItemEntity)
+
+    @Query("DELETE FROM pedido_items WHERE pedidoId = :pedidoId")
+    suspend fun borrarItemsDePedido(pedidoId: Int)
+
+    @Transaction
+    suspend fun crearPedidoConItems(
+        clienteNombre: String,
+        clienteTelefono: String,
+        itemsSeleccionados: List<Pair<ProductoEntity, Int>>
+    ): Result<PedidoEntity> {
+        if (itemsSeleccionados.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Agrega al menos un producto al pedido."))
+        }
+
+        var totalVenta = 0.0
+        var totalCosto = 0.0
+        val listaParaGuardar = mutableListOf<PedidoItemEntity>()
+
+        for ((producto, cantidad) in itemsSeleccionados) {
+            if (cantidad <= 0) continue
+            val receta = obtenerRecetaDeProducto(producto.id)
+            var costoUnitarioProducto = 0.0
+            for (r in receta) {
+                val mat = obtenerMaterialPorId(r.materialId)
+                if (mat != null) {
+                    costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
+                }
+            }
+            totalVenta += producto.precioVenta * cantidad
+            totalCosto += costoUnitarioProducto * cantidad
+            listaParaGuardar.add(
+                PedidoItemEntity(
+                    pedidoId = 0,
+                    productoId = producto.id,
+                    nombreProducto = "${producto.nombre} (${producto.genero})",
+                    cantidad = cantidad,
+                    precioUnitario = producto.precioVenta,
+                    costoMaterialUnitario = costoUnitarioProducto
+                )
+            )
+        }
+
+        if (listaParaGuardar.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
+        }
+
+        val siguienteNumero = obtenerUltimoNumeroPedido() + 1
+        val nuevoPedido = PedidoEntity(
+            numeroPedido = siguienteNumero,
+            clienteNombre = clienteNombre.trim().ifEmpty { "Cliente sin nombre" },
+            clienteTelefono = clienteTelefono.trim().ifEmpty { "Sin teléfono" },
+            pedidoListo = false,
+            pagoRecibido = false,
+            concretado = false,
+            totalVenta = totalVenta,
+            totalCostoMateriales = totalCosto,
+            gananciaNeta = totalVenta - totalCosto
+        )
+        val idPedido = insertarPedido(nuevoPedido).toInt()
+        for (item in listaParaGuardar) {
+            insertarPedidoItem(item.copy(pedidoId = idPedido))
+        }
+        return Result.success(nuevoPedido.copy(id = idPedido))
+    }
+
+    @Transaction
+    suspend fun editarPedidoPendiente(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevosItems: List<Pair<ProductoEntity, Int>>
+    ): Result<Unit> {
+        if (nuevosItems.isEmpty()) {
+            return Result.failure(IllegalArgumentException("El pedido debe tener al menos un producto."))
+        }
+
+        var totalVenta = 0.0
+        var totalCosto = 0.0
+        val itemsListos = mutableListOf<PedidoItemEntity>()
+
+        for ((producto, cantidad) in nuevosItems) {
+            if (cantidad <= 0) continue
+            val receta = obtenerRecetaDeProducto(producto.id)
+            var costoUnitarioProducto = 0.0
+            for (r in receta) {
+                val mat = obtenerMaterialPorId(r.materialId)
+                if (mat != null) {
+                    costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
+                }
+            }
+            totalVenta += producto.precioVenta * cantidad
+            totalCosto += costoUnitarioProducto * cantidad
+            itemsListos.add(
+                PedidoItemEntity(
+                    pedidoId = pedidoOriginal.id,
+                    productoId = producto.id,
+                    nombreProducto = "${producto.nombre} (${producto.genero})",
+                    cantidad = cantidad,
+                    precioUnitario = producto.precioVenta,
+                    costoMaterialUnitario = costoUnitarioProducto
+                )
+            )
+        }
+
+        if (itemsListos.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
+        }
+
+        borrarItemsDePedido(pedidoOriginal.id)
+        for (item in itemsListos) {
+            insertarPedidoItem(item)
+        }
+
+        actualizarPedido(
+            pedidoOriginal.copy(
+                clienteNombre = nuevoCliente.trim().ifEmpty { "Cliente sin nombre" },
+                clienteTelefono = nuevoTelefono.trim().ifEmpty { "Sin teléfono" },
+                totalVenta = totalVenta,
+                totalCostoMateriales = totalCosto,
+                gananciaNeta = totalVenta - totalCosto
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    @Transaction
+    suspend fun cambiarEstadoPedido(
+        pedido: PedidoEntity,
+        nuevoPedidoListo: Boolean,
+        nuevoPagoRecibido: Boolean
+    ): Result<Boolean> {
+        if (nuevoPedidoListo && nuevoPagoRecibido && !pedido.concretado) {
+            val items = obtenerItemsDePedido(pedido.id)
+            if (items.isEmpty()) {
+                return Result.failure(IllegalStateException("El pedido no tiene productos."))
+            }
+
+            val consumoPorMaterial = mutableMapOf<Int, Double>()
+            var costoRealTotal = 0.0
+
+            for (item in items) {
+                val receta = obtenerRecetaDeProducto(item.productoId)
+                if (receta.isEmpty()) {
+                    return Result.failure(
+                        IllegalStateException("El producto '${item.nombreProducto}' no tiene receta configurada.")
+                    )
+                }
+                for (r in receta) {
+                    val gasto = r.cantidadUsada * item.cantidad
+                    consumoPorMaterial[r.materialId] = (consumoPorMaterial[r.materialId] ?: 0.0) + gasto
+                }
+            }
+
+            for ((materialId, gastoTotal) in consumoPorMaterial) {
+                val mat = obtenerMaterialPorId(materialId)
+                    ?: return Result.failure(IllegalStateException("Falta un material en el inventario."))
+                if (mat.cantidadDisponible + 1e-9 < gastoTotal) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "No alcanza '${mat.nombre}'. Disponible: ${formatearNumero(mat.cantidadDisponible)} ${mat.unidad}, necesario: ${formatearNumero(gastoTotal)} ${mat.unidad}."
+                        )
+                    )
+                }
+                costoRealTotal += gastoTotal * mat.costoUnitario
+            }
+
+            for ((materialId, gastoTotal) in consumoPorMaterial) {
+                restarCantidadMaterial(materialId, gastoTotal)
+            }
+
+            val pedidoConcretado = pedido.copy(
+                pedidoListo = true,
+                pagoRecibido = true,
+                montoAbonado = pedido.totalVenta,
+                concretado = true,
+                totalCostoMateriales = costoRealTotal,
+                gananciaNeta = pedido.totalVenta - costoRealTotal,
+                fechaConcretadoMillis = System.currentTimeMillis()
+            )
+            actualizarPedido(pedidoConcretado)
+            return Result.success(true)
+        } else {
+            actualizarPedido(
+                pedido.copy(
+                    pedidoListo = nuevoPedidoListo,
+                    pagoRecibido = nuevoPagoRecibido,
+                    montoAbonado = if (nuevoPagoRecibido) pedido.totalVenta else pedido.montoAbonado
+                )
+            )
+            return Result.success(false)
+        }
+    }
+
+    @Query("UPDATE pedidos SET pagoRecibido = 0, montoAbonado = 0.0 WHERE id = :pedidoId AND concretado = 0")
+    suspend fun marcarPagoNoRecibido(pedidoId: Int)
+
+    @Query("UPDATE pedidos SET pagoRecibido = 0, montoAbonado = :montoAbonado WHERE id = :pedidoId AND concretado = 0")
+    suspend fun actualizarAbonoPedido(pedidoId: Int, montoAbonado: Double)
+
+    @Query("UPDATE pedidos SET notas = :notas WHERE id = :pedidoId")
+    suspend fun actualizarNotasPedido(pedidoId: Int, notas: String)
+
+    @Query("UPDATE materiales SET cantidadDisponible = cantidadDisponible + :cantidadSumar WHERE id = :materialId")
+    suspend fun sumarCantidadMaterial(materialId: Int, cantidadSumar: Double)
+
+    @Query("DELETE FROM pedidos WHERE id = :pedidoId")
+    suspend fun eliminarPedidoPorId(pedidoId: Int)
+
+    @Transaction
+    suspend fun eliminarVentaConcretada(pedido: PedidoEntity) {
+        if (pedido.concretado) {
+            val items = obtenerItemsDePedido(pedido.id)
+            for (item in items) {
+                val receta = obtenerRecetaDeProducto(item.productoId)
+                for (r in receta) {
+                    val mat = obtenerMaterialPorId(r.materialId)
+                    if (mat != null) {
+                        sumarCantidadMaterial(r.materialId, r.cantidadUsada * item.cantidad)
+                    }
+                }
+            }
+        }
+        eliminarPedidoPorId(pedido.id)
+    }
+
+    @Transaction
+    suspend fun devolverVentaAPendientes(pedido: PedidoEntity) {
+        if (pedido.concretado) {
+            val items = obtenerItemsDePedido(pedido.id)
+            for (item in items) {
+                val receta = obtenerRecetaDeProducto(item.productoId)
+                for (r in receta) {
+                    val mat = obtenerMaterialPorId(r.materialId)
+                    if (mat != null) {
+                        sumarCantidadMaterial(r.materialId, r.cantidadUsada * item.cantidad)
+                    }
+                }
+            }
+        }
+        actualizarPedido(
+            pedido.copy(
+                pagoRecibido = false,
+                montoAbonado = 0.0,
+                concretado = false,
+                fechaConcretadoMillis = null
+            )
+        )
+    }
+
+    @Transaction
+    suspend fun editarVentaConcretada(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevosItems: List<Pair<ProductoEntity, Int>>
+    ): Result<Unit> {
+        if (nuevosItems.isEmpty()) {
+            return Result.failure(IllegalArgumentException("La venta debe tener al menos un producto."))
+        }
+
+        val itemsAnteriores = obtenerItemsDePedido(pedidoOriginal.id)
+        val consumoAnterior = mutableMapOf<Int, Double>()
+        for (item in itemsAnteriores) {
+            val receta = obtenerRecetaDeProducto(item.productoId)
+            for (r in receta) {
+                consumoAnterior[r.materialId] =
+                    (consumoAnterior[r.materialId] ?: 0.0) + (r.cantidadUsada * item.cantidad)
+            }
+        }
+
+        var totalVenta = 0.0
+        var totalCosto = 0.0
+        val consumoNuevo = mutableMapOf<Int, Double>()
+        val itemsListos = mutableListOf<PedidoItemEntity>()
+
+        for ((producto, cantidad) in nuevosItems) {
+            if (cantidad <= 0) continue
+            val receta = obtenerRecetaDeProducto(producto.id)
+            if (receta.isEmpty()) {
+                return Result.failure(
+                    IllegalStateException("El producto '${producto.nombre}' no tiene receta configurada.")
+                )
+            }
+            var costoUnitarioProducto = 0.0
+            for (r in receta) {
+                val mat = obtenerMaterialPorId(r.materialId)
+                if (mat != null) {
+                    costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
+                }
+                consumoNuevo[r.materialId] =
+                    (consumoNuevo[r.materialId] ?: 0.0) + (r.cantidadUsada * cantidad)
+            }
+            totalVenta += producto.precioVenta * cantidad
+            totalCosto += costoUnitarioProducto * cantidad
+            itemsListos.add(
+                PedidoItemEntity(
+                    pedidoId = pedidoOriginal.id,
+                    productoId = producto.id,
+                    nombreProducto = "${producto.nombre} (${producto.genero})",
+                    cantidad = cantidad,
+                    precioUnitario = producto.precioVenta,
+                    costoMaterialUnitario = costoUnitarioProducto
+                )
+            )
+        }
+
+        if (itemsListos.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
+        }
+
+        for ((materialId, nuevoGasto) in consumoNuevo) {
+            val mat = obtenerMaterialPorId(materialId)
+                ?: return Result.failure(IllegalStateException("Falta un material en el inventario."))
+            val disponibleTrasDevolver = mat.cantidadDisponible + (consumoAnterior[materialId] ?: 0.0)
+            if (disponibleTrasDevolver + 1e-9 < nuevoGasto) {
+                return Result.failure(
+                    IllegalStateException(
+                        "No alcanza '${mat.nombre}'. Disponible con devolución: ${formatearNumero(disponibleTrasDevolver)} ${mat.unidad}, necesario: ${formatearNumero(nuevoGasto)} ${mat.unidad}."
+                    )
+                )
+            }
+        }
+
+        for ((materialId, gastoAnt) in consumoAnterior) {
+            if (obtenerMaterialPorId(materialId) != null) {
+                sumarCantidadMaterial(materialId, gastoAnt)
+            }
+        }
+        for ((materialId, gastoNuevo) in consumoNuevo) {
+            restarCantidadMaterial(materialId, gastoNuevo)
+        }
+
+        borrarItemsDePedido(pedidoOriginal.id)
+        for (item in itemsListos) {
+            insertarPedidoItem(item)
+        }
+
+        actualizarPedido(
+            pedidoOriginal.copy(
+                clienteNombre = nuevoCliente.trim().ifEmpty { "Cliente sin nombre" },
+                clienteTelefono = nuevoTelefono.trim().ifEmpty { "Sin teléfono" },
+                totalVenta = totalVenta,
+                totalCostoMateriales = totalCosto,
+                gananciaNeta = totalVenta - totalCosto,
+                montoAbonado = totalVenta
+            )
+        )
+        return Result.success(Unit)
+    }
+
+    // --- Respaldo y Restauración ---
+    @Query("SELECT * FROM recetas ORDER BY id ASC")
+    suspend fun obtenerTodasLasRecetasAhora(): List<RecetaItemEntity>
+
+    @Query("SELECT * FROM pedidos ORDER BY id ASC")
+    suspend fun obtenerTodosLosPedidosAhora(): List<PedidoEntity>
+
+    @Query("SELECT * FROM pedido_items ORDER BY id ASC")
+    suspend fun obtenerTodosLosItemsAhora(): List<PedidoItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarMaterialesRespaldo(items: List<MaterialEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarProductosRespaldo(items: List<ProductoEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarRecetasRespaldo(items: List<RecetaItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarPedidosRespaldo(items: List<PedidoEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarPedidoItemsRespaldo(items: List<PedidoItemEntity>)
+
+    @Query("DELETE FROM pedido_items")
+    suspend fun borrarTodosLosPedidoItems()
+
+    @Query("DELETE FROM recetas")
+    suspend fun borrarTodasLasRecetas()
+
+    @Query("DELETE FROM pedidos")
+    suspend fun borrarTodosLosPedidos()
+
+    @Query("DELETE FROM productos")
+    suspend fun borrarTodosLosProductos()
+
+    @Query("DELETE FROM materiales")
+    suspend fun borrarTodosLosMateriales()
+
+    @Transaction
+    suspend fun restaurarRespaldoCompleto(
+        materiales: List<MaterialEntity>,
+        productos: List<ProductoEntity>,
+        recetas: List<RecetaItemEntity>,
+        pedidos: List<PedidoEntity>,
+        pedidoItems: List<PedidoItemEntity>
+    ) {
+        borrarTodosLosPedidoItems()
+        borrarTodasLasRecetas()
+        borrarTodosLosPedidos()
+        borrarTodosLosProductos()
+        borrarTodosLosMateriales()
+
+        if (materiales.isNotEmpty()) insertarMaterialesRespaldo(materiales)
+        if (productos.isNotEmpty()) insertarProductosRespaldo(productos)
+        if (recetas.isNotEmpty()) insertarRecetasRespaldo(recetas)
+        if (pedidos.isNotEmpty()) insertarPedidosRespaldo(pedidos)
+        if (pedidoItems.isNotEmpty()) insertarPedidoItemsRespaldo(pedidoItems)
+    }
+}
