@@ -189,7 +189,7 @@ fun PedidosScreen(
                         ProductoMiniatura(
                             imagenPath = prod.imagenPath,
                             contentDescription = prod.nombre,
-                            size = 42.dp
+                            size = 46.dp
                         )
                         Column(
                             modifier = Modifier

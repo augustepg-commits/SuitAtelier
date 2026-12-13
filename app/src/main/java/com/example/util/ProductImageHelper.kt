@@ -11,7 +11,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Checkroom
@@ -24,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -43,11 +43,55 @@ private object ProductImageCache {
     val cache = LruCache<String, ImageBitmap>(64)
 }
 
+private fun recortarBordesTransparentes(bitmap: Bitmap): Bitmap {
+    if (!bitmap.hasAlpha() || bitmap.width <= 1 || bitmap.height <= 1) return bitmap
+    return runCatching {
+        val width = bitmap.width
+        val height = bitmap.height
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+
+        var minX = width
+        var minY = height
+        var maxX = -1
+        var maxY = -1
+
+        for (y in 0 until height) {
+            val rowOffset = y * width
+            for (x in 0 until width) {
+                if ((pixels[rowOffset + x] ushr 24) > 10) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+
+        if (maxX < minX || maxY < minY) return@runCatching bitmap
+        if (minX == 0 && minY == 0 && maxX == width - 1 && maxY == height - 1) {
+            return@runCatching bitmap
+        }
+
+        val cropped = Bitmap.createBitmap(
+            bitmap,
+            minX,
+            minY,
+            maxX - minX + 1,
+            maxY - minY + 1
+        )
+        if (cropped != bitmap) {
+            bitmap.recycle()
+        }
+        cropped
+    }.getOrElse { bitmap }
+}
+
 private fun decodificarUriConFormato(context: Context, uri: Uri, maxDim: Int): Bitmap? {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         return runCatching {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val decoded = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val rawMax = max(info.size.width, info.size.height)
                 if (rawMax > maxDim) {
@@ -58,6 +102,7 @@ private fun decodificarUriConFormato(context: Context, uri: Uri, maxDim: Int): B
                     )
                 }
             }
+            recortarBordesTransparentes(decoded)
         }.getOrNull()
     }
 
@@ -82,7 +127,7 @@ private fun decodificarUriConFormato(context: Context, uri: Uri, maxDim: Int): B
         BitmapFactory.decodeStream(stream, null, decodeOpts)
     } ?: return null
 
-    return if (max(decoded.width, decoded.height) > maxDim) {
+    val scaled = if (max(decoded.width, decoded.height) > maxDim) {
         val scale = maxDim.toFloat() / max(decoded.width, decoded.height).toFloat()
         val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
         val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
@@ -92,6 +137,7 @@ private fun decodificarUriConFormato(context: Context, uri: Uri, maxDim: Int): B
     } else {
         decoded
     }
+    return recortarBordesTransparentes(scaled)
 }
 
 suspend fun copiarImagenProducto(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
@@ -151,10 +197,14 @@ fun ProductoMiniatura(
                     decodificarUriConFormato(context, uriPreview, maxDim = 512)
                 } else {
                     val file = File(imagenPath)
-                    if (!file.exists()) null else BitmapFactory.decodeFile(
-                        imagenPath,
-                        BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
-                    )
+                    if (!file.exists()) {
+                        null
+                    } else {
+                        BitmapFactory.decodeFile(
+                            imagenPath,
+                            BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                        )?.let { recortarBordesTransparentes(it) }
+                    }
                 }
                 bmp?.asImageBitmap()?.also { loaded ->
                     ProductImageCache.cache.put(cacheKey, loaded)
@@ -163,14 +213,17 @@ fun ProductoMiniatura(
         }
     }
 
+    val shape = MaterialTheme.shapes.small
     Surface(
         color = Color.White,
-        shape = MaterialTheme.shapes.small,
+        shape = shape,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.size(size)
     ) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape),
             contentAlignment = Alignment.Center
         ) {
             val loaded = bitmap
@@ -178,10 +231,8 @@ fun ProductoMiniatura(
                 Image(
                     bitmap = loaded,
                     contentDescription = contentDescription,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(3.dp)
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             } else {
                 Icon(
