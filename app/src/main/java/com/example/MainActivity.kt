@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Badge
@@ -91,6 +92,7 @@ import com.example.ui.screens.InventarioScreen
 import com.example.ui.screens.PedidosScreen
 import com.example.ui.screens.ProductosScreen
 import com.example.ui.screens.RespaldoScreen
+import com.example.ui.screens.VentasConcretadasScreen
 import com.example.ui.theme.GiuliaTaupeBrand
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
@@ -219,6 +221,15 @@ fun AppTallerCorbatinesYTirantes(
                         .testTag("drawer_stats_item")
                 )
                 NavigationDrawerItem(
+                    label = { Text("Ventas concretadas") },
+                    icon = { Icon(Icons.Rounded.PointOfSale, contentDescription = null) },
+                    selected = uiState.vistaActual == TallerDestination.VENTAS_CONCRETADAS,
+                    onClick = { navegarDesdeDrawer(TallerDestination.VENTAS_CONCRETADAS) },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_completed_sales_item")
+                )
+                NavigationDrawerItem(
                     label = { Text("Respaldo y datos") },
                     icon = { Icon(Icons.Rounded.Backup, contentDescription = null) },
                     selected = uiState.vistaActual == TallerDestination.RESPALDO,
@@ -311,21 +322,12 @@ fun AppTallerCorbatinesYTirantes(
                                 titleContentColor = MaterialTheme.colorScheme.onSurface
                             ),
                             title = {
-                                Column {
-                                    Text(
-                                        text = uiState.vistaActual.titulo,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = uiState.nombreTaller,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Text(
+                                    text = uiState.vistaActual.titulo,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             },
                             navigationIcon = {
                                 IconButton(
@@ -494,6 +496,12 @@ fun AppTallerCorbatinesYTirantes(
                                     ventasConcretadas = uiState.ventasConcretadas,
                                     todosLosItems = uiState.todosLosItems,
                                     moneda = uiState.simboloMoneda,
+                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                )
+
+                                TallerDestination.VENTAS_CONCRETADAS -> VentasConcretadasScreen(
+                                    ventasConcretadas = uiState.ventasConcretadas,
+                                    moneda = uiState.simboloMoneda,
                                     onVerDetalle = viewModel::abrirDetallePedido,
                                     onEditarVenta = viewModel::abrirEditarPedido,
                                     onEliminarVenta = viewModel::eliminarPedidoPendiente,
@@ -582,13 +590,15 @@ fun AppTallerCorbatinesYTirantes(
         DialogoEditarMaterial(
             material = editMaterialTarget,
             onCerrar = viewModel::cerrarEditarMaterial,
-            onGuardarCambios = { nuevoNombre, nuevaUnidad, nuevoCosto, nuevaCantidad ->
+            onGuardarCambios = { nuevoNombre, nuevaUnidad, nuevoCosto, nuevaCantidad, nuevaImagenUri, quitarImagen ->
                 viewModel.guardarMaterialEditado(
                     original = editMaterialTarget,
                     nuevoNombre = nuevoNombre,
                     nuevaUnidad = nuevaUnidad,
                     nuevoCosto = nuevoCosto,
-                    nuevaCantidad = nuevaCantidad
+                    nuevaCantidad = nuevaCantidad,
+                    nuevaImagenUri = nuevaImagenUri,
+                    quitarImagen = quitarImagen
                 )
             },
             onEliminar = {
@@ -604,12 +614,14 @@ fun AppTallerCorbatinesYTirantes(
             materiales = uiState.materiales,
             recetaInicial = uiState.recetaInicialEdicion,
             onCerrar = viewModel::cerrarEditarProducto,
-            onGuardarCambios = { nuevoNombre, nuevoGenero, nuevoPrecio, itemsReceta ->
+            onGuardarCambios = { nuevoNombre, nuevoGenero, nuevoPrecio, nuevaImagenUri, quitarImagen, itemsReceta ->
                 viewModel.guardarProductoEditado(
                     original = editProductoTarget,
                     nuevoNombre = nuevoNombre,
                     nuevoGenero = nuevoGenero,
                     nuevoPrecio = nuevoPrecio,
+                    nuevaImagenUri = nuevaImagenUri,
+                    quitarImagen = quitarImagen,
                     itemsReceta = itemsReceta
                 )
             },

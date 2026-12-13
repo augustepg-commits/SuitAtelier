@@ -41,6 +41,7 @@ object TallerBackupSerializer {
                         put("unidad", m.unidad)
                         put("costoUnitario", m.costoUnitario)
                         put("cantidadDisponible", m.cantidadDisponible)
+                        put("imagenPath", m.imagenPath)
                     })
                 }
             })
@@ -51,6 +52,7 @@ object TallerBackupSerializer {
                         put("nombre", p.nombre)
                         put("genero", p.genero)
                         put("precioVenta", p.precioVenta)
+                        put("imagenPath", p.imagenPath)
                     })
                 }
             })
@@ -134,7 +136,8 @@ object TallerBackupSerializer {
                             nombre = o.getString("nombre"),
                             unidad = o.getString("unidad"),
                             costoUnitario = o.getDouble("costoUnitario"),
-                            cantidadDisponible = o.getDouble("cantidadDisponible")
+                            cantidadDisponible = o.getDouble("cantidadDisponible"),
+                            imagenPath = o.optString("imagenPath", "")
                         )
                     )
                 }
@@ -149,7 +152,8 @@ object TallerBackupSerializer {
                             id = o.getInt("id"),
                             nombre = o.getString("nombre"),
                             genero = o.getString("genero"),
-                            precioVenta = o.getDouble("precioVenta")
+                            precioVenta = o.getDouble("precioVenta"),
+                            imagenPath = o.optString("imagenPath", "")
                         )
                     )
                 }

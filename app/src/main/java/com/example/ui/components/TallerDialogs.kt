@@ -1,11 +1,19 @@
 package com.example.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -14,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
@@ -28,6 +37,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,6 +61,8 @@ import com.example.data.local.ProductoEntity
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusReadyGreen
 import com.example.ui.theme.StatusWarningAmber
+import com.example.util.MaterialMiniatura
+import com.example.util.ProductoMiniatura
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
 import com.example.util.parsearDecimal
@@ -481,14 +493,24 @@ fun DialogoEditarPedido(
 fun DialogoEditarMaterial(
     material: MaterialEntity,
     onCerrar: () -> Unit,
-    onGuardarCambios: (String, String, Double, Double) -> Unit,
+    onGuardarCambios: (String, String, Double, Double, Uri?, Boolean) -> Unit,
     onEliminar: () -> Unit
 ) {
     var nombre by remember(material.id) { mutableStateOf(material.nombre) }
-    var unidad by remember(material.id) { mutableStateOf(material.unidad) }
+    var unidadCantidadTexto by remember(material.id) { mutableStateOf(formatearNumero(material.cantidadDisponible)) }
     var costoTexto by remember(material.id) { mutableStateOf(formatearNumero(material.costoUnitario)) }
-    var cantidadTexto by remember(material.id) { mutableStateOf(formatearNumero(material.cantidadDisponible)) }
+    var nuevaImagenUri by remember(material.id) { mutableStateOf<Uri?>(null) }
+    var quitarImagen by remember(material.id) { mutableStateOf(false) }
     var errorMsg by remember(material.id) { mutableStateOf<String?>(null) }
+
+    val selectorImagenLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            nuevaImagenUri = uri
+            quitarImagen = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onCerrar,
@@ -511,28 +533,63 @@ fun DialogoEditarMaterial(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
-                    value = unidad,
-                    onValueChange = { unidad = it },
-                    label = { Text("Unidad (m, ud...)") },
+                    value = unidadCantidadTexto,
+                    onValueChange = { unidadCantidadTexto = it },
+                    label = { Text("Unidad (${material.unidad})") },
+                    suffix = { Text(material.unidad) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = costoTexto,
                     onValueChange = { costoTexto = it },
-                    label = { Text("Costo por unidad") },
+                    label = { Text("Costo unitario") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = cantidadTexto,
-                    onValueChange = { cantidadTexto = it },
-                    label = { Text("Cantidad disponible") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                val tieneImagenVisible = !quitarImagen && (nuevaImagenUri != null || material.imagenPath.isNotBlank())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MaterialMiniatura(
+                        imagenPath = if (quitarImagen) "" else material.imagenPath,
+                        uriPreview = if (quitarImagen) null else nuevaImagenUri,
+                        contentDescription = "Imagen de ${material.nombre}",
+                        size = 48.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = {
+                                selectorImagenLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 42.dp)
+                        ) {
+                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (tieneImagenVisible) "Cambiar imagen" else "Agregar imagen")
+                        }
+                        if (tieneImagenVisible) {
+                            TextButton(
+                                onClick = {
+                                    nuevaImagenUri = null
+                                    quitarImagen = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Quitar imagen")
+                            }
+                        }
+                    }
+                }
                 if (errorMsg != null) {
                     Text(
                         text = errorMsg ?: "",
@@ -557,15 +614,22 @@ fun DialogoEditarMaterial(
             Button(
                 onClick = {
                     val costo = parsearDecimal(costoTexto)
-                    val cant = parsearDecimal(cantidadTexto)
+                    val cant = parsearDecimal(unidadCantidadTexto)
                     if (nombre.isBlank()) {
                         errorMsg = "El nombre no puede estar vacío."
+                    } else if (cant == null || cant < 0.0) {
+                        errorMsg = "Unidad inválida."
                     } else if (costo == null || costo < 0.0) {
                         errorMsg = "Costo inválido."
-                    } else if (cant == null || cant < 0.0) {
-                        errorMsg = "Cantidad inválida."
                     } else {
-                        onGuardarCambios(nombre, unidad, costo, cant)
+                        onGuardarCambios(
+                            nombre,
+                            material.unidad.ifBlank { "m" },
+                            costo,
+                            cant,
+                            nuevaImagenUri,
+                            quitarImagen
+                        )
                     }
                 },
                 modifier = Modifier.testTag("save_edit_material_button")
@@ -581,18 +645,21 @@ fun DialogoEditarMaterial(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DialogoEditarProductoReceta(
     producto: ProductoEntity,
     materiales: List<MaterialEntity>,
     recetaInicial: Map<Int, String>,
     onCerrar: () -> Unit,
-    onGuardarCambios: (String, String, Double, List<Pair<Int, Double>>) -> Unit,
+    onGuardarCambios: (String, String, Double, Uri?, Boolean, List<Pair<Int, Double>>) -> Unit,
     onEliminar: () -> Unit
 ) {
     var nombre by remember(producto.id) { mutableStateOf(producto.nombre) }
     var genero by remember(producto.id) { mutableStateOf(producto.genero) }
     var precioTexto by remember(producto.id) { mutableStateOf(formatearNumero(producto.precioVenta)) }
+    var nuevaImagenUri by remember(producto.id) { mutableStateOf<Uri?>(null) }
+    var quitarImagen by remember(producto.id) { mutableStateOf(false) }
     val cantidadesEditadas = remember(producto.id, recetaInicial) {
         mutableStateMapOf<Int, String>().apply {
             for (mat in materiales) {
@@ -601,6 +668,15 @@ fun DialogoEditarProductoReceta(
         }
     }
     var errorMsg by remember(producto.id) { mutableStateOf<String?>(null) }
+
+    val selectorImagenLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            nuevaImagenUri = uri
+            quitarImagen = false
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onCerrar,
@@ -622,7 +698,7 @@ fun DialogoEditarProductoReceta(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = genero == "Caballero",
                         onClick = { genero = "Caballero" },
@@ -633,6 +709,16 @@ fun DialogoEditarProductoReceta(
                         onClick = { genero = "Dama" },
                         label = { Text("Dama") }
                     )
+                    FilterChip(
+                        selected = genero == "Niño",
+                        onClick = { genero = "Niño" },
+                        label = { Text("Niño") }
+                    )
+                    FilterChip(
+                        selected = genero == "Niña",
+                        onClick = { genero = "Niña" },
+                        label = { Text("Niña") }
+                    )
                 }
                 OutlinedTextField(
                     value = precioTexto,
@@ -642,6 +728,47 @@ fun DialogoEditarProductoReceta(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
                 )
+                val tieneImagenVisible = !quitarImagen && (nuevaImagenUri != null || producto.imagenPath.isNotBlank())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ProductoMiniatura(
+                        imagenPath = if (quitarImagen) "" else producto.imagenPath,
+                        uriPreview = if (quitarImagen) null else nuevaImagenUri,
+                        contentDescription = "Imagen de ${producto.nombre}",
+                        size = 48.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = {
+                                selectorImagenLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 42.dp)
+                        ) {
+                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (tieneImagenVisible) "Cambiar imagen" else "Agregar imagen")
+                        }
+                        if (tieneImagenVisible) {
+                            TextButton(
+                                onClick = {
+                                    nuevaImagenUri = null
+                                    quitarImagen = true
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Quitar imagen")
+                            }
+                        }
+                    }
+                }
                 Text(
                     text = "Consumo por unidad (pon 0 o vacío para quitar):",
                     style = MaterialTheme.typography.bodySmall,
@@ -696,7 +823,7 @@ fun DialogoEditarProductoReceta(
                         if (items.isEmpty()) {
                             errorMsg = "Deja al menos un material mayor a 0."
                         } else {
-                            onGuardarCambios(nombre, genero, precio, items)
+                            onGuardarCambios(nombre, genero, precio, nuevaImagenUri, quitarImagen, items)
                         }
                     }
                 },

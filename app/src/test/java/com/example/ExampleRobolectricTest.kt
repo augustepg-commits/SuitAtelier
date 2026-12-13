@@ -38,10 +38,10 @@ class ExampleRobolectricTest {
       fechaExportacionMillis = 1797128459000L,
       config = TallerConfig(nombreTaller = "Giulia Modisteria", simboloMoneda = "$"),
       materiales = listOf(
-        MaterialEntity(id = 1, nombre = "Tela satinada", unidad = "m", costoUnitario = 4.0, cantidadDisponible = 8.5)
+        MaterialEntity(id = 1, nombre = "Tela satinada", unidad = "m", costoUnitario = 4.0, cantidadDisponible = 8.5, imagenPath = "/files/tela.png")
       ),
       productos = listOf(
-        ProductoEntity(id = 1, nombre = "Corbatín", genero = "Caballero", precioVenta = 15.0)
+        ProductoEntity(id = 1, nombre = "Corbatín", genero = "Caballero", precioVenta = 15.0, imagenPath = "/files/corbatin.png")
       ),
       recetas = listOf(
         RecetaItemEntity(id = 1, productoId = 1, materialId = 1, cantidadUsada = 0.25)

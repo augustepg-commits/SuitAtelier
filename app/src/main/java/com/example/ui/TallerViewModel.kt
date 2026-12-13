@@ -12,6 +12,8 @@ import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.data.repository.TallerConfig
 import com.example.data.repository.TallerRepository
+import com.example.util.copiarImagenProducto
+import com.example.util.eliminarArchivoImagenSiExiste
 import com.example.util.formatearNumero
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,6 +28,7 @@ enum class TallerDestination(val titulo: String) {
     PEDIDOS("Pedidos"),
     PRODUCTOS("Productos"),
     ESTADISTICAS("Estadísticas"),
+    VENTAS_CONCRETADAS("Ventas concretadas"),
     CONFIGURACION("Configuración"),
     RESPALDO("Respaldo y datos")
 }
@@ -129,9 +132,20 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
         controlState.update { it.copy(vistaActual = destino) }
     }
 
-    fun agregarMaterial(nombre: String, unidad: String, costo: Double, cantidad: Double) {
+    fun agregarMaterial(
+        nombre: String,
+        unidad: String,
+        costo: Double,
+        cantidad: Double,
+        imagenUri: Uri?
+    ) {
         viewModelScope.launch {
-            repository.agregarMaterial(nombre, unidad, costo, cantidad)
+            val imagenPath = if (imagenUri != null) {
+                copiarImagenProducto(getApplication(), imagenUri) ?: ""
+            } else {
+                ""
+            }
+            repository.agregarMaterial(nombre, unidad, costo, cantidad, imagenPath)
             controlState.update {
                 it.copy(
                     mensajeEstado = "Material '${nombre.trim()}' agregado al inventario.",
@@ -154,15 +168,36 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
         nuevoNombre: String,
         nuevaUnidad: String,
         nuevoCosto: Double,
-        nuevaCantidad: Double
+        nuevaCantidad: Double,
+        nuevaImagenUri: Uri?,
+        quitarImagen: Boolean
     ) {
         viewModelScope.launch {
+            val nuevoImagenPath = when {
+                quitarImagen -> {
+                    eliminarArchivoImagenSiExiste(original.imagenPath)
+                    ""
+                }
+                nuevaImagenUri != null -> {
+                    val copiada = copiarImagenProducto(getApplication(), nuevaImagenUri)
+                    if (copiada != null) {
+                        if (original.imagenPath != copiada) {
+                            eliminarArchivoImagenSiExiste(original.imagenPath)
+                        }
+                        copiada
+                    } else {
+                        original.imagenPath
+                    }
+                }
+                else -> original.imagenPath
+            }
             repository.actualizarMaterial(
                 original.copy(
                     nombre = nuevoNombre.trim(),
                     unidad = nuevaUnidad.trim().ifEmpty { "ud" },
                     costoUnitario = nuevoCosto,
-                    cantidadDisponible = nuevaCantidad
+                    cantidadDisponible = nuevaCantidad,
+                    imagenPath = nuevoImagenPath
                 )
             )
             controlState.update {
@@ -178,6 +213,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
     fun eliminarMaterial(material: MaterialEntity) {
         viewModelScope.launch {
             val recetasAfectadas = repository.eliminarMaterial(material.id)
+            eliminarArchivoImagenSiExiste(material.imagenPath)
             controlState.update {
                 it.copy(
                     materialAEditar = null,
@@ -196,10 +232,16 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
         nombre: String,
         genero: String,
         precioVenta: Double,
+        imagenUri: Uri?,
         itemsReceta: List<Pair<Int, Double>>
     ) {
         viewModelScope.launch {
-            repository.crearProductoConReceta(nombre, genero, precioVenta, itemsReceta)
+            val imagenPath = if (imagenUri != null) {
+                copiarImagenProducto(getApplication(), imagenUri) ?: ""
+            } else {
+                ""
+            }
+            repository.crearProductoConReceta(nombre, genero, precioVenta, itemsReceta, imagenPath)
             controlState.update {
                 it.copy(
                     mensajeEstado = "Producto '${nombre.trim()}' guardado con su receta.",
@@ -233,15 +275,36 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
         nuevoNombre: String,
         nuevoGenero: String,
         nuevoPrecio: Double,
+        nuevaImagenUri: Uri?,
+        quitarImagen: Boolean,
         itemsReceta: List<Pair<Int, Double>>
     ) {
         viewModelScope.launch {
+            val nuevoImagenPath = when {
+                quitarImagen -> {
+                    eliminarArchivoImagenSiExiste(original.imagenPath)
+                    ""
+                }
+                nuevaImagenUri != null -> {
+                    val copiada = copiarImagenProducto(getApplication(), nuevaImagenUri)
+                    if (copiada != null) {
+                        if (original.imagenPath != copiada) {
+                            eliminarArchivoImagenSiExiste(original.imagenPath)
+                        }
+                        copiada
+                    } else {
+                        original.imagenPath
+                    }
+                }
+                else -> original.imagenPath
+            }
             repository.actualizarProductoConReceta(
                 productoOriginal = original,
                 nuevoNombre = nuevoNombre,
                 nuevoGenero = nuevoGenero,
                 nuevoPrecioVenta = nuevoPrecio,
-                itemsReceta = itemsReceta
+                itemsReceta = itemsReceta,
+                nuevoImagenPath = nuevoImagenPath
             )
             controlState.update {
                 it.copy(
@@ -256,6 +319,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
     fun eliminarProductoConReceta(producto: ProductoEntity) {
         viewModelScope.launch {
             repository.eliminarProductoConReceta(producto.id)
+            eliminarArchivoImagenSiExiste(producto.imagenPath)
             controlState.update {
                 it.copy(
                     productoAEditar = null,
@@ -298,7 +362,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
                 controlState.update {
                     it.copy(
                         mensajeEstado = if (pasoAVentas) {
-                            "¡Pedido #${pedido.numeroPedido} listo y pagado! Pasó a Estadísticas y se descontó el inventario."
+                            "¡Pedido #${pedido.numeroPedido} listo y pagado! Pasó a Ventas concretadas y se descontó el inventario."
                         } else {
                             "Estado actualizado para Pedido #${pedido.numeroPedido}."
                         },

@@ -53,13 +53,20 @@ class TallerRepository(context: Context) {
         cargarDatosInicialesSiEstaVacio(dao)
     }
 
-    suspend fun agregarMaterial(nombre: String, unidad: String, costo: Double, cantidad: Double) {
+    suspend fun agregarMaterial(
+        nombre: String,
+        unidad: String,
+        costo: Double,
+        cantidad: Double,
+        imagenPath: String = ""
+    ) {
         dao.insertarMaterial(
             MaterialEntity(
                 nombre = nombre.trim(),
                 unidad = unidad.trim().ifEmpty { "ud" },
                 costoUnitario = costo,
-                cantidadDisponible = cantidad
+                cantidadDisponible = cantidad,
+                imagenPath = imagenPath
             )
         )
     }
@@ -76,9 +83,10 @@ class TallerRepository(context: Context) {
         nombre: String,
         genero: String,
         precioVenta: Double,
-        itemsReceta: List<Pair<Int, Double>>
+        itemsReceta: List<Pair<Int, Double>>,
+        imagenPath: String = ""
     ) {
-        dao.guardarProductoConReceta(nombre, genero, precioVenta, itemsReceta)
+        dao.guardarProductoConReceta(nombre, genero, precioVenta, itemsReceta, imagenPath)
     }
 
     suspend fun actualizarProductoConReceta(
@@ -86,14 +94,16 @@ class TallerRepository(context: Context) {
         nuevoNombre: String,
         nuevoGenero: String,
         nuevoPrecioVenta: Double,
-        itemsReceta: List<Pair<Int, Double>>
+        itemsReceta: List<Pair<Int, Double>>,
+        nuevoImagenPath: String = productoOriginal.imagenPath
     ) {
         dao.actualizarProductoConReceta(
             productoOriginal = productoOriginal,
             nuevoNombre = nuevoNombre,
             nuevoGenero = nuevoGenero,
             nuevoPrecioVenta = nuevoPrecioVenta,
-            itemsReceta = itemsReceta
+            itemsReceta = itemsReceta,
+            nuevoImagenPath = nuevoImagenPath
         )
     }
 

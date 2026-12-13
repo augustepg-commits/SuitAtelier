@@ -73,13 +73,15 @@ interface TallerDao {
         nombre: String,
         genero: String,
         precioVenta: Double,
-        itemsReceta: List<Pair<Int, Double>>
+        itemsReceta: List<Pair<Int, Double>>,
+        imagenPath: String = ""
     ) {
         val idNuevoProd = insertarProducto(
             ProductoEntity(
                 nombre = nombre.trim(),
                 genero = genero,
-                precioVenta = precioVenta
+                precioVenta = precioVenta,
+                imagenPath = imagenPath
             )
         ).toInt()
 
@@ -102,13 +104,15 @@ interface TallerDao {
         nuevoNombre: String,
         nuevoGenero: String,
         nuevoPrecioVenta: Double,
-        itemsReceta: List<Pair<Int, Double>>
+        itemsReceta: List<Pair<Int, Double>>,
+        nuevoImagenPath: String = productoOriginal.imagenPath
     ) {
         actualizarProducto(
             productoOriginal.copy(
                 nombre = nuevoNombre.trim(),
                 genero = nuevoGenero,
-                precioVenta = nuevoPrecioVenta
+                precioVenta = nuevoPrecioVenta,
+                imagenPath = nuevoImagenPath
             )
         )
         borrarRecetaDeProducto(productoOriginal.id)

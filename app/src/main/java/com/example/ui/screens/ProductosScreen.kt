@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
@@ -27,6 +35,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -44,23 +53,34 @@ import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusReadyGreen
+import com.example.util.ProductoMiniatura
 import com.example.util.formatearNumero
 import com.example.util.parsearDecimal
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductosScreen(
     materiales: List<MaterialEntity>,
     productos: List<ProductoEntity>,
     recetas: List<RecetaItemEntity>,
     moneda: String,
-    onCrearProducto: (String, String, Double, List<Pair<Int, Double>>) -> Unit,
+    onCrearProducto: (String, String, Double, Uri?, List<Pair<Int, Double>>) -> Unit,
     onAbrirEditarProducto: (ProductoEntity) -> Unit
 ) {
     var nombreProd by remember { mutableStateOf("") }
     var genero by remember { mutableStateOf("Caballero") }
     var precioTexto by remember { mutableStateOf("") }
+    var imagenUriSeleccionada by remember { mutableStateOf<Uri?>(null) }
     val cantidadesPorMaterial = remember(materiales.size) { mutableStateMapOf<Int, String>() }
     var avisoProd by remember { mutableStateOf<String?>(null) }
+
+    val selectorImagenLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            imagenUriSeleccionada = uri
+        }
+    }
 
     val materialesPorId = remember(materiales) { materiales.associateBy { it.id } }
 
@@ -144,6 +164,12 @@ fun ProductosScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    ProductoMiniatura(
+                        imagenPath = prod.imagenPath,
+                        contentDescription = prod.nombre,
+                        size = 48.dp
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -244,7 +270,7 @@ fun ProductosScreen(
                     .testTag("new_product_name_input")
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = genero == "Caballero",
                     onClick = { genero = "Caballero" },
@@ -256,6 +282,18 @@ fun ProductosScreen(
                     onClick = { genero = "Dama" },
                     label = { Text("Dama") },
                     modifier = Modifier.testTag("gender_dama_chip")
+                )
+                FilterChip(
+                    selected = genero == "Niño",
+                    onClick = { genero = "Niño" },
+                    label = { Text("Niño") },
+                    modifier = Modifier.testTag("gender_nino_chip")
+                )
+                FilterChip(
+                    selected = genero == "Niña",
+                    onClick = { genero = "Niña" },
+                    label = { Text("Niña") },
+                    modifier = Modifier.testTag("gender_nina_chip")
                 )
             }
 
@@ -269,6 +307,57 @@ fun ProductosScreen(
                     .fillMaxWidth()
                     .testTag("new_product_price_input")
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ProductoMiniatura(
+                    imagenPath = "",
+                    uriPreview = imagenUriSeleccionada,
+                    contentDescription = "Vista previa de imagen del producto",
+                    size = 52.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            selectorImagenLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("pick_new_product_image_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (imagenUriSeleccionada != null) "Cambiar imagen" else "Agregar imagen")
+                    }
+                    if (imagenUriSeleccionada != null) {
+                        TextButton(
+                            onClick = { imagenUriSeleccionada = null },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("clear_new_product_image_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Quitar imagen")
+                        }
+                    }
+                }
+            }
 
             Text(
                 text = "¿Cuánto material gasta cada unidad?",
@@ -318,9 +407,10 @@ fun ProductosScreen(
                             avisoProd = "Indica al menos un material con cantidad mayor a 0."
                         } else {
                             avisoProd = null
-                            onCrearProducto(nombreProd, genero, precio, items)
+                            onCrearProducto(nombreProd, genero, precio, imagenUriSeleccionada, items)
                             nombreProd = ""
                             precioTexto = ""
+                            imagenUriSeleccionada = null
                             cantidadesPorMaterial.clear()
                         }
                     }

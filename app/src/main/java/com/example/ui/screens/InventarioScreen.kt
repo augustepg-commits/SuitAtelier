@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Save
@@ -27,6 +33,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +49,7 @@ import com.example.data.local.MaterialEntity
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusWarningAmber
 import com.example.ui.theme.StatusWarningAmberContainer
+import com.example.util.MaterialMiniatura
 import com.example.util.formatearNumero
 import com.example.util.parsearDecimal
 
@@ -49,14 +57,22 @@ import com.example.util.parsearDecimal
 fun InventarioScreen(
     materiales: List<MaterialEntity>,
     moneda: String,
-    onAgregarMaterial: (String, String, Double, Double) -> Unit,
+    onAgregarMaterial: (String, String, Double, Double, Uri?) -> Unit,
     onAbrirEditar: (MaterialEntity) -> Unit
 ) {
     var nombre by remember { mutableStateOf("") }
-    var unidad by remember { mutableStateOf("m") }
+    var unidadCantidadTexto by remember { mutableStateOf("") }
     var costoTexto by remember { mutableStateOf("") }
-    var cantidadTexto by remember { mutableStateOf("") }
+    var imagenUriSeleccionada by remember { mutableStateOf<Uri?>(null) }
     var avisoForm by remember { mutableStateOf<String?>(null) }
+
+    val selectorImagenLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            imagenUriSeleccionada = uri
+        }
+    }
 
     val materialesBajos = materiales.count { it.cantidadDisponible <= 2.0 }
 
@@ -156,6 +172,12 @@ fun InventarioScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    MaterialMiniatura(
+                        imagenPath = mat.imagenPath,
+                        contentDescription = mat.nombre,
+                        size = 48.dp
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -238,38 +260,83 @@ fun InventarioScreen(
             )
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedTextField(
-                    value = unidad,
-                    onValueChange = { unidad = it },
-                    label = { Text("Unidad (m / ud)") },
+                    value = unidadCantidadTexto,
+                    onValueChange = { unidadCantidadTexto = it },
+                    label = { Text("Unidad (m)") },
+                    placeholder = { Text("Ej. 10") },
+                    suffix = { Text("m") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
-                        .weight(0.9f)
+                        .weight(1f)
                         .testTag("new_material_unit_input")
                 )
                 OutlinedTextField(
                     value = costoTexto,
                     onValueChange = { costoTexto = it },
                     label = { Text("Costo unitario") },
+                    placeholder = { Text("Ej. 4.00") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("new_material_cost_input")
                 )
-                OutlinedTextField(
-                    value = cantidadTexto,
-                    onValueChange = { cantidadTexto = it },
-                    label = { Text("Cantidad") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("new_material_qty_input")
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MaterialMiniatura(
+                    imagenPath = "",
+                    uriPreview = imagenUriSeleccionada,
+                    contentDescription = "Vista previa de imagen del material",
+                    size = 52.dp
                 )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            selectorImagenLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("pick_new_material_image_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (imagenUriSeleccionada != null) "Cambiar imagen" else "Agregar imagen")
+                    }
+                    if (imagenUriSeleccionada != null) {
+                        TextButton(
+                            onClick = { imagenUriSeleccionada = null },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.testTag("clear_new_material_image_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Quitar imagen")
+                        }
+                    }
+                }
             }
 
             if (avisoForm != null) {
@@ -284,19 +351,20 @@ fun InventarioScreen(
             Button(
                 onClick = {
                     val costo = parsearDecimal(costoTexto)
-                    val cant = parsearDecimal(cantidadTexto)
+                    val cant = parsearDecimal(unidadCantidadTexto)
                     if (nombre.isBlank()) {
                         avisoForm = "Escribe el nombre del material."
-                    } else if (costo == null || costo < 0.0) {
-                        avisoForm = "Escribe un costo válido."
                     } else if (cant == null || cant < 0.0) {
-                        avisoForm = "Escribe una cantidad válida."
+                        avisoForm = "Escribe un número válido en unidad (m)."
+                    } else if (costo == null || costo < 0.0) {
+                        avisoForm = "Escribe un costo unitario válido."
                     } else {
                         avisoForm = null
-                        onAgregarMaterial(nombre, unidad, costo, cant)
+                        onAgregarMaterial(nombre, "m", costo, cant, imagenUriSeleccionada)
                         nombre = ""
+                        unidadCantidadTexto = ""
                         costoTexto = ""
-                        cantidadTexto = ""
+                        imagenUriSeleccionada = null
                     }
                 },
                 modifier = Modifier

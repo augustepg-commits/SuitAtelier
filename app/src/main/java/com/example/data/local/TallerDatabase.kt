@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PedidoEntity::class,
         PedidoItemEntity::class
     ],
-    version = 4,
+    version = 6,
     exportSchema = false
 )
 abstract class TallerDatabase : RoomDatabase() {
@@ -41,6 +41,22 @@ abstract class TallerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE productos ADD COLUMN imagenPath TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE materiales ADD COLUMN imagenPath TEXT NOT NULL DEFAULT ''"
+                )
+            }
+        }
+
         fun obtenerInstancia(context: Context): TallerDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instancia = Room.databaseBuilder(
@@ -48,7 +64,7 @@ abstract class TallerDatabase : RoomDatabase() {
                     TallerDatabase::class.java,
                     "taller_corbatines_tirantes_v2.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instancia

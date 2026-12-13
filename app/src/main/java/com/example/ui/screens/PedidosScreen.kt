@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -61,6 +63,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +79,7 @@ import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusReadyGreen
 import com.example.ui.theme.StatusWarningAmber
 import com.example.ui.theme.StatusWarningAmberContainer
+import com.example.util.ProductoMiniatura
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
 import com.example.util.parsearDecimal
@@ -179,48 +183,60 @@ fun PedidosScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        ProductoMiniatura(
+                            imagenPath = prod.imagenPath,
+                            contentDescription = prod.nombre,
+                            size = 42.dp
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Text(
                                 text = "${prod.nombre} (${prod.genero})",
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "$moneda${formatearNumero(prod.precioVenta)} c/u",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
                             )
                         }
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            FilledTonalIconButton(
+                            CompactQuantityButton(
+                                icon = Icons.Rounded.Remove,
+                                contentDescription = "Quitar ${prod.nombre}",
                                 onClick = {
                                     if (cantActual > 0) cantidadesCarrito[prod.id] = cantActual - 1
                                 },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("decrement_product_${prod.id}")
-                            ) {
-                                Icon(Icons.Rounded.Remove, contentDescription = "Quitar ${prod.nombre}")
-                            }
+                                modifier = Modifier.testTag("decrement_product_${prod.id}")
+                            )
                             Text(
                                 text = "$cantActual",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.widthIn(min = 20.dp)
                             )
-                            FilledTonalIconButton(
+                            CompactQuantityButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Agregar ${prod.nombre}",
                                 onClick = { cantidadesCarrito[prod.id] = cantActual + 1 },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("increment_product_${prod.id}")
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Agregar ${prod.nombre}")
-                            }
+                                modifier = Modifier.testTag("increment_product_${prod.id}")
+                            )
                         }
                     }
                 }
@@ -757,6 +773,36 @@ fun PedidosScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactQuantityButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(width = 36.dp, height = 48.dp)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(30.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }

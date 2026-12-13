@@ -11,7 +11,8 @@ data class MaterialEntity(
     val nombre: String,
     val unidad: String,
     val costoUnitario: Double,
-    val cantidadDisponible: Double
+    val cantidadDisponible: Double,
+    val imagenPath: String = ""
 )
 
 @Entity(tableName = "productos")
@@ -19,7 +20,8 @@ data class ProductoEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val nombre: String,
     val genero: String,
-    val precioVenta: Double
+    val precioVenta: Double,
+    val imagenPath: String = ""
 )
 
 @Entity(
