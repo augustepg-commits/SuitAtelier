@@ -143,10 +143,6 @@ fun ProductosScreen(
                 if (mat != null) r.cantidadUsada * mat.costoUnitario else 0.0
             }
             val margenEstimado = prod.precioVenta - costoEstimado
-            val resumenReceta = recetaDeProd.mapNotNull { r ->
-                val mat = materialesPorId[r.materialId] ?: return@mapNotNull null
-                "${formatearNumero(r.cantidadUsada)} ${mat.unidad} ${mat.nombre}"
-            }.joinToString(" • ")
 
             ElevatedCard(
                 colors = CardDefaults.elevatedCardColors(
@@ -174,28 +170,22 @@ fun ProductosScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = prod.nombre,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                shape = MaterialTheme.shapes.extraSmall
-                            ) {
-                                Text(
-                                    text = prod.genero,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
+                        Text(
+                            text = prod.nombre,
+                            style = MaterialTheme.typography.titleMedium
+                        )
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = prod.genero,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "•",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Text(
                                 text = "Venta: $moneda${formatearNumero(prod.precioVenta)}",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -207,14 +197,6 @@ fun ProductosScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = StatusReadyGreen
-                            )
-                        }
-
-                        if (resumenReceta.isNotEmpty()) {
-                            Text(
-                                text = resumenReceta,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
