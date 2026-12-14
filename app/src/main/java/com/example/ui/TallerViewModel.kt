@@ -33,8 +33,15 @@ enum class TallerDestination(val titulo: String) {
     RESPALDO("Respaldo y datos")
 }
 
+enum class PedidosSubVista {
+    MENU,
+    CREAR,
+    PENDIENTES
+}
+
 private data class LocalUiControlState(
     val vistaActual: TallerDestination = TallerDestination.PEDIDOS,
+    val pedidosSubVista: PedidosSubVista = PedidosSubVista.MENU,
     val mensajeEstado: String = "Listo. Todo se guarda en el teléfono.",
     val esErrorMensaje: Boolean = false,
     val materialAEditar: MaterialEntity? = null,
@@ -43,6 +50,7 @@ private data class LocalUiControlState(
     val pedidoDetalle: PedidoEntity? = null,
     val pedidoAEditar: PedidoEntity? = null,
     val pedidoNotasTarget: PedidoEntity? = null,
+    val pedidoWhatsAppTarget: PedidoEntity? = null,
     val respaldoPendienteConfirmar: TallerBackupPayload? = null,
     val ocupadoRespaldo: Boolean = false
 )
@@ -57,6 +65,7 @@ data class TallerUiState(
     val ventasConcretadas: List<PedidoEntity> = emptyList(),
     val todosLosItems: List<PedidoItemEntity> = emptyList(),
     val vistaActual: TallerDestination = TallerDestination.PEDIDOS,
+    val pedidosSubVista: PedidosSubVista = PedidosSubVista.MENU,
     val mensajeEstado: String = "Listo. Todo se guarda en el teléfono.",
     val esErrorMensaje: Boolean = false,
     val materialAEditar: MaterialEntity? = null,
@@ -65,6 +74,7 @@ data class TallerUiState(
     val pedidoDetalle: PedidoEntity? = null,
     val pedidoAEditar: PedidoEntity? = null,
     val pedidoNotasTarget: PedidoEntity? = null,
+    val pedidoWhatsAppTarget: PedidoEntity? = null,
     val respaldoPendienteConfirmar: TallerBackupPayload? = null,
     val ocupadoRespaldo: Boolean = false
 )
@@ -105,6 +115,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
             ventasConcretadas = d2.ventasConcretadas,
             todosLosItems = d2.todosLosItems,
             vistaActual = ctrl.vistaActual,
+            pedidosSubVista = ctrl.pedidosSubVista,
             mensajeEstado = ctrl.mensajeEstado,
             esErrorMensaje = ctrl.esErrorMensaje,
             materialAEditar = ctrl.materialAEditar,
@@ -113,6 +124,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
             pedidoDetalle = ctrl.pedidoDetalle,
             pedidoAEditar = ctrl.pedidoAEditar,
             pedidoNotasTarget = ctrl.pedidoNotasTarget,
+            pedidoWhatsAppTarget = ctrl.pedidoWhatsAppTarget,
             respaldoPendienteConfirmar = ctrl.respaldoPendienteConfirmar,
             ocupadoRespaldo = ctrl.ocupadoRespaldo
         )
@@ -129,7 +141,20 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun seleccionarVista(destino: TallerDestination) {
-        controlState.update { it.copy(vistaActual = destino) }
+        controlState.update {
+            it.copy(
+                vistaActual = destino,
+                pedidosSubVista = if (destino == TallerDestination.PEDIDOS) {
+                    PedidosSubVista.MENU
+                } else {
+                    it.pedidosSubVista
+                }
+            )
+        }
+    }
+
+    fun seleccionarSubVistaPedidos(subVista: PedidosSubVista) {
+        controlState.update { it.copy(pedidosSubVista = subVista) }
     }
 
     fun agregarMaterial(
@@ -430,6 +455,23 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun cerrarDetallePedido() {
         controlState.update { it.copy(pedidoDetalle = null) }
+    }
+
+    fun abrirWhatsAppPedido(pedido: PedidoEntity) {
+        controlState.update { it.copy(pedidoWhatsAppTarget = pedido) }
+    }
+
+    fun cerrarWhatsAppPedido() {
+        controlState.update { it.copy(pedidoWhatsAppTarget = null) }
+    }
+
+    fun reportarMensajeInfo(mensaje: String) {
+        controlState.update {
+            it.copy(
+                mensajeEstado = mensaje,
+                esErrorMensaje = false
+            )
+        }
     }
 
     fun abrirEditarPedido(pedido: PedidoEntity) {

@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.PedidosSubVista
 import com.example.ui.TallerDestination
 import com.example.ui.TallerViewModel
 import com.example.ui.components.DialogoDetallePedido
@@ -86,6 +87,7 @@ import com.example.ui.components.DialogoEditarMaterial
 import com.example.ui.components.DialogoEditarPedido
 import com.example.ui.components.DialogoEditarProductoReceta
 import com.example.ui.components.DialogoNotasPedido
+import com.example.ui.components.DialogoReciboWhatsApp
 import com.example.ui.screens.ConfiguracionScreen
 import com.example.ui.screens.EstadisticasScreen
 import com.example.ui.screens.InventarioScreen
@@ -322,8 +324,16 @@ fun AppTallerCorbatinesYTirantes(
                                 titleContentColor = MaterialTheme.colorScheme.onSurface
                             ),
                             title = {
+                                val tituloBarra = when (uiState.vistaActual) {
+                                    TallerDestination.PEDIDOS -> when (uiState.pedidosSubVista) {
+                                        PedidosSubVista.MENU -> "Pedidos"
+                                        PedidosSubVista.CREAR -> "Crear pedido"
+                                        PedidosSubVista.PENDIENTES -> "Pedidos pendientes"
+                                    }
+                                    else -> uiState.vistaActual.titulo
+                                }
                                 Text(
-                                    text = uiState.vistaActual.titulo,
+                                    text = tituloBarra,
                                     style = MaterialTheme.typography.titleLarge,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -470,6 +480,8 @@ fun AppTallerCorbatinesYTirantes(
                                 )
 
                                 TallerDestination.PEDIDOS -> PedidosScreen(
+                                    subVista = uiState.pedidosSubVista,
+                                    onCambiarSubVista = viewModel::seleccionarSubVistaPedidos,
                                     productos = uiState.productos,
                                     pedidosPendientes = uiState.pedidosPendientes,
                                     todosLosItems = uiState.todosLosItems,
@@ -480,7 +492,8 @@ fun AppTallerCorbatinesYTirantes(
                                     onActualizarAbono = viewModel::actualizarAbonoPedido,
                                     onVerDetalle = viewModel::abrirDetallePedido,
                                     onEditarPedido = viewModel::abrirEditarPedido,
-                                    onAbrirNotas = viewModel::abrirNotasPedido
+                                    onAbrirNotas = viewModel::abrirNotasPedido,
+                                    onEnviarWhatsApp = viewModel::abrirWhatsAppPedido
                                 )
 
                                 TallerDestination.PRODUCTOS -> ProductosScreen(
@@ -548,7 +561,21 @@ fun AppTallerCorbatinesYTirantes(
             pedido = pedidoParaVer,
             items = itemsDeEste,
             moneda = uiState.simboloMoneda,
-            onCerrar = viewModel::cerrarDetallePedido
+            onCerrar = viewModel::cerrarDetallePedido,
+            onEnviarWhatsApp = { viewModel.abrirWhatsAppPedido(pedidoParaVer) }
+        )
+    }
+
+    val pedidoWhatsApp = uiState.pedidoWhatsAppTarget
+    if (pedidoWhatsApp != null) {
+        val itemsWhatsApp = uiState.todosLosItems.filter { it.pedidoId == pedidoWhatsApp.id }
+        DialogoReciboWhatsApp(
+            nombreTaller = uiState.nombreTaller,
+            pedido = pedidoWhatsApp,
+            items = itemsWhatsApp,
+            moneda = uiState.simboloMoneda,
+            onCerrar = viewModel::cerrarWhatsAppPedido,
+            onFeedback = viewModel::reportarMensajeInfo
         )
     }
 

@@ -51,9 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.local.MaterialEntity
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
@@ -72,7 +74,8 @@ fun DialogoDetallePedido(
     pedido: PedidoEntity,
     items: List<PedidoItemEntity>,
     moneda: String,
-    onCerrar: () -> Unit
+    onCerrar: () -> Unit,
+    onEnviarWhatsApp: (() -> Unit)? = null
 ) {
     AlertDialog(
         onDismissRequest = onCerrar,
@@ -267,6 +270,30 @@ fun DialogoDetallePedido(
             ) {
                 Text("Cerrar")
             }
+        },
+        dismissButton = if (onEnviarWhatsApp != null) {
+            {
+                OutlinedButton(
+                    onClick = {
+                        onCerrar()
+                        onEnviarWhatsApp()
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary
+                    ),
+                    modifier = Modifier.testTag("detail_whatsapp_button")
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_whatsapp),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("WhatsApp")
+                }
+            }
+        } else {
+            null
         }
     )
 }
