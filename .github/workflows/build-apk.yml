@@ -57,13 +57,65 @@ jobs:
             fi
           fi
 
+      - name: Preparar google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            node -e '
+              const fs = require("fs");
+              const raw = (process.env.GOOGLE_SERVICES_JSON || "").replace(/^\uFEFF/, "").trim();
+              const content = raw.startsWith("{")
+                ? raw
+                : Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8").replace(/^\uFEFF/, "").trim();
+              const parsed = JSON.parse(content);
+              if (!parsed.project_info || !Array.isArray(parsed.client)) {
+                throw new Error("El secreto GOOGLE_SERVICES_JSON no tiene el formato esperado.");
+              }
+              fs.writeFileSync("app/google-services.json", content + "\n", "utf8");
+              console.log("app/google-services.json generado desde el secreto GOOGLE_SERVICES_JSON.");
+            '
+          elif [ -f app/google-services.json ]; then
+            echo "Usando app/google-services.json existente en el repositorio."
+          else
+            echo "::error::Falta app/google-services.json en GitHub. Agrega el secreto GOOGLE_SERVICES_JSON en Settings -> Secrets and variables -> Actions con el contenido del archivo."
+            exit 1
+          fi
+
+          node -e '
+            const fs = require("fs");
+            const data = JSON.parse(fs.readFileSync("app/google-services.json", "utf8").replace(/^\uFEFF/, ""));
+            const projectId = data.project_info && data.project_info.project_id;
+            if (!projectId || projectId === "remixed-project-id") {
+              console.error("::error::app/google-services.json es una plantilla vacia. Agrega el secreto GOOGLE_SERVICES_JSON en GitHub.");
+              process.exit(1);
+            }
+            const pkg = "com.aistudio.tallersastre.kxmpzq";
+            const client = (data.client || []).find(
+              c => c.client_info && c.client_info.android_client_info && c.client_info.android_client_info.package_name === pkg
+            );
+            if (!client) {
+              console.error("::error::app/google-services.json no contiene el paquete " + pkg + ".");
+              process.exit(1);
+            }
+            const oauths = [
+              ...(client.oauth_client || []),
+              ...(((client.services || {}).appinvite_service || {}).other_platform_oauth_client || [])
+            ];
+            if (!oauths.some(o => o.client_type === 3)) {
+              console.error("::error::app/google-services.json no tiene el cliente OAuth web (client_type 3) para Google Sign-In. Vuelve a descargarlo desde Firebase Console.");
+              process.exit(1);
+            }
+            console.log("google-services.json valido para " + pkg + " (proyecto: " + projectId + ").");
+          '
+
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
       - name: Compilar APK
-        run: gradle assembleDebug --no-daemon
+        run: gradle :app:processDebugGoogleServices --rerun assembleDebug --no-daemon
 
       - name: Subir APK como artefacto
         uses: actions/upload-artifact@v4
