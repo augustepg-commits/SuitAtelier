@@ -47,13 +47,19 @@ jobs:
           fi
 
       - name: Preparar debug.keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
+              echo "debug.keystore restaurado desde debug.keystore.base64."
+            elif [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore
+              echo "debug.keystore restaurado desde el secreto DEBUG_KEYSTORE_BASE64."
             else
-              echo "::warning::No se encontro debug.keystore.base64; se generara una firma temporal que no permitira actualizar sobre instalaciones previas ni usar Google Sign-In si su SHA-1 no esta en Firebase."
-              keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+              echo "::error::Falta debug.keystore.base64 en el repositorio y el secreto DEBUG_KEYSTORE_BASE64 en GitHub. Agrega el secreto DEBUG_KEYSTORE_BASE64 (o sube debug.keystore.base64 al repo) para firmar con la clave registrada en Firebase."
+              exit 1
             fi
           fi
           KEYSTORE_SHA1=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | sed -n 's/.*SHA1:[[:space:]]*//p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
