@@ -559,7 +559,7 @@ class CloudBackupRepository(
         private const val SUB_PEDIDOS = "pedidos"
         private const val SUB_PEDIDO_ITEMS = "pedido_items"
         private const val MAX_BATCH_OPS = 450
-        private const val DEFAULT_TALLER_NAME = "Taller de Corbatines y Tirantes"
+        private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
         private const val DEFAULT_CURRENCY = "$"
     }
 }

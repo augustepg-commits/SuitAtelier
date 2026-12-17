@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Realizar pedido en línea</title>
+  <title>SuiteAtelier — Realizar pedido en línea</title>
   <style>
     :root {
       --bg: #F8F4EE;
@@ -825,7 +825,7 @@
         }
 
         const storeData = storeSnap.data();
-        state.storeName = storeData.nombreTaller || "Catálogo de pedidos";
+        state.storeName = storeData.nombreTaller || "SuiteAtelier";
         state.currency = storeData.simboloMoneda || "$";
         document.title = `${state.storeName} — Pedidos`;
         el.storeTitle.textContent = state.storeName;

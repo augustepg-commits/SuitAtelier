@@ -120,8 +120,8 @@ object TallerBackupSerializer {
 
             val configObj = root.optJSONObject("config")
             val config = TallerConfig(
-                nombreTaller = configObj?.optString("nombreTaller", "Taller de Corbatines y Tirantes")
-                    ?.takeIf { it.isNotBlank() } ?: "Taller de Corbatines y Tirantes",
+                nombreTaller = configObj?.optString("nombreTaller", "SuiteAtelier")
+                    ?.takeIf { it.isNotBlank() } ?: "SuiteAtelier",
                 simboloMoneda = configObj?.optString("simboloMoneda", "$")
                     ?.takeIf { it.isNotBlank() } ?: "$"
             )

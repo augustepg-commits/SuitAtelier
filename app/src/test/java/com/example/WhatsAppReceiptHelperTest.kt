@@ -54,7 +54,7 @@ class WhatsAppReceiptHelperTest {
             gananciaNeta = 33.0
         )
 
-        val texto = generarTextoReciboWhatsApp("Giulia Modisteria", pedido, itemsEjemplo, "$")
+        val texto = generarTextoReciboWhatsApp("SuiteAtelier", pedido, itemsEjemplo, "$")
         assertTrue(texto.contains("#7"))
         assertTrue(texto.contains("En preparación"))
         assertTrue(texto.contains("Carlos Ruiz"))
@@ -81,14 +81,14 @@ class WhatsAppReceiptHelperTest {
             totalCostoMateriales = 17.0,
             gananciaNeta = 33.0
         )
-        val textoPagado = generarTextoReciboWhatsApp("Giulia Modisteria", pagado, itemsEjemplo, "$")
+        val textoPagado = generarTextoReciboWhatsApp("SuiteAtelier", pagado, itemsEjemplo, "$")
         assertTrue(textoPagado.contains("Pagado completo"))
         assertTrue(textoPagado.contains("Monto cancelado:* $50.00"))
         assertTrue(textoPagado.contains("Por pagar:* $0.00"))
         assertTrue(textoPagado.contains("Gracias por tu compra"))
 
         val sinAbono = pagado.copy(pagoRecibido = false, montoAbonado = 0.0, pedidoListo = false)
-        val textoSinAbono = generarTextoReciboWhatsApp("Giulia Modisteria", sinAbono, itemsEjemplo, "$")
+        val textoSinAbono = generarTextoReciboWhatsApp("SuiteAtelier", sinAbono, itemsEjemplo, "$")
         assertTrue(textoSinAbono.contains("Pendiente por pagar"))
         assertTrue(textoSinAbono.contains("Monto abonado:* $0.00"))
         assertTrue(textoSinAbono.contains("Por pagar:* $50.00"))

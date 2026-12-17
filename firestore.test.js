@@ -22,7 +22,7 @@ const futureDate = () => new Date(Date.now() + 60000);
 function validUserMeta(uid, ts = pastDate(10000)) {
   return {
     userId: uid,
-    nombreTaller: "Giulia Modisteria",
+    nombreTaller: "SuiteAtelier",
     simboloMoneda: "$",
     materialesCount: 3,
     productosCount: 2,
@@ -159,7 +159,7 @@ test("Owner can create, update, get, and delete own user backup metadata", async
   // Partial update preserving userId & createdAt
   await assertSucceeds(
     ref.update({
-      nombreTaller: "Giulia Atelier",
+      nombreTaller: "SuiteAtelier Studio",
       materialesCount: 4,
       updatedAt: pastDate(1000),
     })
@@ -321,7 +321,7 @@ test("Cross-user isolation: Bob cannot read, list, create, update, or delete Ali
 function validTienda(ownerId, activa = true, ts = pastDate(10000)) {
   return {
     ownerId,
-    nombreTaller: "Giulia Modisteria",
+    nombreTaller: "SuiteAtelier",
     simboloMoneda: "$",
     activa,
     productosCount: 1,

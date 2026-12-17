@@ -66,7 +66,7 @@ fun ConfiguracionScreen(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_giulia_banner),
-                contentDescription = "Logo Giulia Modisteria",
+                contentDescription = "Logo SuiteAtelier",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -93,7 +93,7 @@ fun ConfiguracionScreen(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = nombreInput.trim().ifEmpty { "Taller de Corbatines y Tirantes" },
+                    text = nombreInput.trim().ifEmpty { "SuiteAtelier" },
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White
                 )

@@ -1,5 +1,5 @@
 {
-  "name": "Taller Sastre",
+  "name": "SuiteAtelier",
   "description": "Gestión local de inventario de materiales, recetas de corbatines y tirantes, pedidos de clientes y estadísticas de ventas.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

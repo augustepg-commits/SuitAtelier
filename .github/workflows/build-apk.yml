@@ -120,7 +120,7 @@ jobs:
       - name: Subir APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: Giulia-Modisteria-v${{ env.APP_VERSION_NAME }}-APK
+          name: SuiteAtelier-v${{ env.APP_VERSION_NAME }}-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publicar APK en Releases
@@ -129,12 +129,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG_NAME="v${APP_VERSION_NAME}"
-          APK_FILE="Giulia-Modisteria-v${APP_VERSION_NAME}.apk"
+          APK_FILE="SuiteAtelier-v${APP_VERSION_NAME}.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "$APK_FILE"
           NOTES="Version ${APP_VERSION_NAME} (codigo ${APP_VERSION_CODE})."
           if gh release view "$TAG_NAME" > /dev/null 2>&1; then
             gh release upload "$TAG_NAME" "$APK_FILE" --clobber
-            gh release edit "$TAG_NAME" --title "Giulia Modisteria v${APP_VERSION_NAME}" --notes "$NOTES" --latest
+            gh release edit "$TAG_NAME" --title "SuiteAtelier v${APP_VERSION_NAME}" --notes "$NOTES" --latest
           else
-            gh release create "$TAG_NAME" "$APK_FILE" --title "Giulia Modisteria v${APP_VERSION_NAME}" --notes "$NOTES" --latest --target "${GITHUB_SHA}"
+            gh release create "$TAG_NAME" "$APK_FILE" --title "SuiteAtelier v${APP_VERSION_NAME}" --notes "$NOTES" --latest --target "${GITHUB_SHA}"
           fi

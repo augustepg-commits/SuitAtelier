@@ -61,7 +61,7 @@ private data class LocalUiControlState(
 )
 
 data class TallerUiState(
-    val nombreTaller: String = "Taller de Corbatines y Tirantes",
+    val nombreTaller: String = "SuiteAtelier",
     val simboloMoneda: String = "$",
     val materiales: List<MaterialEntity> = emptyList(),
     val productos: List<ProductoEntity> = emptyList(),

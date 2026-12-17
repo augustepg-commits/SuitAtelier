@@ -122,7 +122,7 @@ import com.example.ui.screens.VentasConcretadasScreen
 import com.example.ui.theme.GiuliaTaupeBrand
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
-import com.example.ui.theme.TallerSastreTheme
+import com.example.ui.theme.SuiteAtelierTheme
 import com.example.util.formatearFecha
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -138,7 +138,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            TallerSastreTheme {
+            SuiteAtelierTheme {
                 AppTallerRoot()
             }
         }
@@ -293,7 +293,7 @@ fun AppTallerCorbatinesYTirantes(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_giulia_banner),
-                        contentDescription = "Logo Giulia Modisteria",
+                        contentDescription = "Logo SuiteAtelier",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()

@@ -351,7 +351,7 @@ class WebStoreRepository(
         private const val ESTADO_PENDIENTE = "pendiente"
         private const val ESTADO_IMPORTADO = "importado"
         private const val MAX_BATCH_OPS = 450
-        private const val DEFAULT_TALLER_NAME = "Taller de Corbatines y Tirantes"
+        private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
         private const val DEFAULT_CURRENCY = "$"
     }
 }

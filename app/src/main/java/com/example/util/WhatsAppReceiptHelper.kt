@@ -21,7 +21,7 @@ fun generarTextoReciboWhatsApp(
     items: List<PedidoItemEntity>,
     moneda: String
 ): String {
-    val taller = nombreTaller.trim().ifEmpty { "Taller Sastre" }
+    val taller = nombreTaller.trim().ifEmpty { "SuiteAtelier" }
     val estadoPedido = when {
         pedido.concretado -> "Entregado y completado ✅"
         pedido.pedidoListo -> "Pedido listo para entregar ✅"

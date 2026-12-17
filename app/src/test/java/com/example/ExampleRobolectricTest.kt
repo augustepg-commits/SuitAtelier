@@ -28,7 +28,7 @@ class ExampleRobolectricTest {
   fun `read string from context`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val appName = context.getString(R.string.app_name)
-    assertEquals("Taller Sastre", appName)
+    assertEquals("SuiteAtelier", appName)
   }
 
   @Test
@@ -36,7 +36,7 @@ class ExampleRobolectricTest {
     val original = TallerBackupPayload(
       version = 1,
       fechaExportacionMillis = 1797128459000L,
-      config = TallerConfig(nombreTaller = "Giulia Modisteria", simboloMoneda = "$"),
+      config = TallerConfig(nombreTaller = "SuiteAtelier", simboloMoneda = "$"),
       materiales = listOf(
         MaterialEntity(id = 1, nombre = "Tela satinada", unidad = "m", costoUnitario = 4.0, cantidadDisponible = 8.5, imagenPath = "/files/tela.png")
       ),

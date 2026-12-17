@@ -72,7 +72,7 @@ val TallerShapes = Shapes(
 )
 
 @Composable
-fun TallerSastreTheme(
+fun SuiteAtelierTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {

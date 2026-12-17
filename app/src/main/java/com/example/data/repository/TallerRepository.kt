@@ -328,7 +328,7 @@ class TallerRepository(context: Context) {
     }
 
     companion object {
-        private const val DEFAULT_TALLER_NAME = "Taller de Corbatines y Tirantes"
+        private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
         private const val DEFAULT_CURRENCY = "$"
         private const val KEY_AUTO_BACKUP_ENABLED = "cloud_auto_backup_enabled"
         private const val KEY_LAST_LINKED_UID = "cloud_last_linked_uid"
