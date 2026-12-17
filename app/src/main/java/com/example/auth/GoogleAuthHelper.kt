@@ -15,6 +15,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -50,6 +51,9 @@ suspend fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager
 ): Boolean {
+    val firebaseReady = FirebaseApp.getApps(context).isNotEmpty() ||
+        runCatching { FirebaseApp.initializeApp(context) != null }.getOrDefault(false)
+    if (!firebaseReady) return false
     if (Firebase.auth.currentUser != null) return true
     val activity = context.findActivity() ?: return false
     val clientId = try {
@@ -96,6 +100,12 @@ fun onGoogleSignInClicked(
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("No se pudo abrir el inicio de sesión de Google en esta pantalla.")
+        return
+    }
+    val firebaseReady = FirebaseApp.getApps(context).isNotEmpty() ||
+        runCatching { FirebaseApp.initializeApp(context) != null }.getOrDefault(false)
+    if (!firebaseReady) {
+        onAuthError("Falta configurar google-services.json para iniciar sesión con Google.")
         return
     }
     val clientId = try {

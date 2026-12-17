@@ -125,11 +125,13 @@ import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.TallerSastreTheme
 import com.example.util.formatearFecha
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
-private const val DEFAULT_FIREBASE_PROJECT_ID = "gen-lang-client-0084565206"
+private const val DEFAULT_FIREBASE_PROJECT_ID = "gen-lang-client-0646800745"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -145,10 +147,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppTallerRoot() {
-    val auth = remember { Firebase.auth }
-    val currentUser by remember(auth) { auth.authStateFlow() }
-        .collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val context = LocalContext.current
+    val auth = remember(context) {
+        val firebaseReady = FirebaseApp.getApps(context).isNotEmpty() ||
+            runCatching { FirebaseApp.initializeApp(context) != null }.getOrDefault(false)
+        if (firebaseReady) Firebase.auth else null
+    }
+    val currentUser by remember(auth) {
+        auth?.authStateFlow() ?: flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val rootScope = rememberCoroutineScope()
     val localRepoForPrefs = remember(context) { TallerRepository(context.applicationContext) }
