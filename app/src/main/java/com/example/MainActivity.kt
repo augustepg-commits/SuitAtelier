@@ -697,6 +697,8 @@ fun AppTallerCorbatinesYTirantes(
                                     onPublicarCatalogoAhora = viewModel::publicarCatalogoWebAhora,
                                     onBuscarPedidosWebAhora = viewModel::buscarPedidosWebAhora,
                                     onActualizarDominioWeb = viewModel::actualizarDominioWebBase,
+                                    onAcortarEnlaceWeb = viewModel::acortarEnlaceWeb,
+                                    onUsarEnlaceCompleto = viewModel::usarEnlaceWebCompleto,
                                     onIniciarSesionGoogle = onIniciarSesionGoogle,
                                     onMensajeInfo = viewModel::reportarMensajeInfo,
                                     onErrorLocal = viewModel::reportarErrorMensaje

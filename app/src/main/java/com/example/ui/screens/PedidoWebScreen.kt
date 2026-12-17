@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
@@ -84,6 +85,8 @@ fun PedidoWebScreen(
     onPublicarCatalogoAhora: () -> Unit,
     onBuscarPedidosWebAhora: () -> Unit,
     onActualizarDominioWeb: (String) -> Unit,
+    onAcortarEnlaceWeb: () -> Unit,
+    onUsarEnlaceCompleto: () -> Unit,
     onIniciarSesionGoogle: () -> Unit,
     onMensajeInfo: (String) -> Unit,
     onErrorLocal: (String) -> Unit,
@@ -125,6 +128,8 @@ fun PedidoWebScreen(
                 onPublicarCatalogoAhora = onPublicarCatalogoAhora,
                 onBuscarPedidosWebAhora = onBuscarPedidosWebAhora,
                 onActualizarDominioWeb = onActualizarDominioWeb,
+                onAcortarEnlaceWeb = onAcortarEnlaceWeb,
+                onUsarEnlaceCompleto = onUsarEnlaceCompleto,
                 onMensajeInfo = onMensajeInfo,
                 onErrorLocal = onErrorLocal
             )
@@ -237,11 +242,15 @@ private fun PedidoWebControlCard(
     onPublicarCatalogoAhora: () -> Unit,
     onBuscarPedidosWebAhora: () -> Unit,
     onActualizarDominioWeb: (String) -> Unit,
+    onAcortarEnlaceWeb: () -> Unit,
+    onUsarEnlaceCompleto: () -> Unit,
     onMensajeInfo: (String) -> Unit,
     onErrorLocal: (String) -> Unit
 ) {
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.web_orders_copied_feedback)
+    val enlaceParaCompartir = webStoreState.urlParaCompartir
+    val tieneEnlaceCorto = webStoreState.urlCorta.isNotBlank()
     var editandoDominio by rememberSaveable { mutableStateOf(false) }
     var borradorDominio by remember(webStoreState.dominioBase, editandoDominio) {
         mutableStateOf(webStoreState.dominioBase)
@@ -430,14 +439,92 @@ private fun PedidoWebControlCard(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = webStoreState.urlTienda,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (tieneEnlaceCorto) {
+                                Surface(
+                                    color = StatusReadyGreenContainer,
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.web_orders_short_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = StatusReadyGreen,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = enlaceParaCompartir,
+                                style = if (tieneEnlaceCorto) {
+                                    MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)
+                                } else {
+                                    MaterialTheme.typography.bodySmall
+                                },
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (tieneEnlaceCorto) {
+                                Text(
+                                    text = "Original: ${webStoreState.urlTienda}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    if (!tieneEnlaceCorto) {
+                        FilledTonalButton(
+                            onClick = onAcortarEnlaceWeb,
+                            enabled = !webStoreState.acortandoEnlace,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("shorten_web_store_link_button")
+                        ) {
+                            if (webStoreState.acortandoEnlace) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(
+                                    if (webStoreState.acortandoEnlace) {
+                                        R.string.web_orders_shortening
+                                    } else {
+                                        R.string.web_orders_shorten_link
+                                    }
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        TextButton(
+                            onClick = onUsarEnlaceCompleto,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("restore_full_web_store_link_button")
+                        ) {
+                            Text(stringResource(R.string.web_orders_use_full_link))
+                        }
                     }
                 }
             }
@@ -484,14 +571,14 @@ private fun PedidoWebControlCard(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                         if (clipboard != null) {
                             clipboard.setPrimaryClip(
-                                ClipData.newPlainText("Enlace tienda web", webStoreState.urlTienda)
+                                ClipData.newPlainText("Enlace tienda web", enlaceParaCompartir)
                             )
                             onMensajeInfo(copiedMessage)
                         } else {
                             onErrorLocal("No se pudo acceder al portapapeles.")
                         }
                     },
-                    enabled = webStoreState.urlTienda.isNotBlank(),
+                    enabled = enlaceParaCompartir.isNotBlank(),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -517,7 +604,7 @@ private fun PedidoWebControlCard(
                             putExtra(Intent.EXTRA_SUBJECT, "Catálogo de $nombreTaller")
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "Hola, puedes ver los productos de $nombreTaller y hacer tu pedido aquí:\n${webStoreState.urlTienda}"
+                                "Hola, puedes ver los productos de $nombreTaller y hacer tu pedido aquí:\n$enlaceParaCompartir"
                             )
                         }
                         runCatching {
@@ -526,7 +613,7 @@ private fun PedidoWebControlCard(
                             onErrorLocal("No se encontró una aplicación para compartir el enlace.")
                         }
                     },
-                    enabled = webStoreState.urlTienda.isNotBlank(),
+                    enabled = enlaceParaCompartir.isNotBlank(),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)

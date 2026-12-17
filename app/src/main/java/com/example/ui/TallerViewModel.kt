@@ -302,6 +302,14 @@ class TallerViewModel(
         webStoreCoordinator?.actualizarDominioBase(nuevoDominio)
     }
 
+    fun acortarEnlaceWeb() {
+        webStoreCoordinator?.acortarEnlaceTienda()
+    }
+
+    fun usarEnlaceWebCompleto() {
+        webStoreCoordinator?.usarEnlaceCompleto()
+    }
+
     fun prepararCierreSesion() {
         webStoreCoordinator?.detener()
         cloudCoordinator?.detener()

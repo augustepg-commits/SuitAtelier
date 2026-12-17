@@ -7,6 +7,7 @@ import com.example.data.remote.IncomingWebOrder
 import com.example.data.remote.WebStoreRepository
 import com.example.data.repository.TallerConfig
 import com.example.data.repository.TallerRepository
+import com.example.util.UrlShortener
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -30,13 +31,18 @@ data class WebStoreUiState(
     val catalogoActivo: Boolean = false,
     val sincronizando: Boolean = false,
     val revisandoPedidos: Boolean = false,
+    val acortandoEnlace: Boolean = false,
     val dominioBase: String = "",
     val urlTienda: String = "",
+    val urlCorta: String = "",
     val ultimaPublicacionMillis: Long? = null,
     val productosPublicadosCount: Int = 0,
     val pedidosImportadosSesion: Int = 0,
     val errorWeb: String? = null
-)
+) {
+    val urlParaCompartir: String
+        get() = urlCorta.ifBlank { urlTienda }
+}
 
 class WebStoreCoordinator(
     private val scope: CoroutineScope,
@@ -48,11 +54,13 @@ class WebStoreCoordinator(
     private val onStatusMessage: (String, Boolean) -> Unit
 ) {
     private val initialBaseUrl = repository.obtenerDominioWebBase(defaultWebBaseUrl)
+    private val initialStoreUrl = construirUrlTienda(initialBaseUrl, currentUserId)
     private val _state = MutableStateFlow(
         WebStoreUiState(
             catalogoActivo = repository.esCatalogoWebActivo(),
             dominioBase = initialBaseUrl,
-            urlTienda = construirUrlTienda(initialBaseUrl, currentUserId)
+            urlTienda = initialStoreUrl,
+            urlCorta = repository.obtenerUrlCortaGuardada(initialStoreUrl).orEmpty()
         )
     )
     val state: StateFlow<WebStoreUiState> = _state.asStateFlow()
@@ -154,15 +162,67 @@ class WebStoreCoordinator(
             return
         }
         val cleanBase = limpiarDominioBase(limpio)
+        val nuevaUrlTienda = construirUrlTienda(cleanBase, currentUserId)
+        val estabaAcortado = _state.value.urlCorta.isNotBlank()
+        val cortaGuardada = repository.obtenerUrlCortaGuardada(nuevaUrlTienda).orEmpty()
+        if (cortaGuardada.isEmpty()) {
+            repository.limpiarUrlCorta()
+        }
         repository.guardarDominioWebBase(cleanBase)
         _state.update {
             it.copy(
                 dominioBase = cleanBase,
-                urlTienda = construirUrlTienda(cleanBase, currentUserId),
+                urlTienda = nuevaUrlTienda,
+                urlCorta = cortaGuardada,
                 errorWeb = null
             )
         }
         onStatusMessage("Dominio de tienda web actualizado.", false)
+        if (estabaAcortado && cortaGuardada.isEmpty() && nuevaUrlTienda.isNotBlank()) {
+            acortarEnlaceTienda()
+        }
+    }
+
+    fun acortarEnlaceTienda() {
+        val urlLarga = _state.value.urlTienda
+        if (urlLarga.isBlank() || _state.value.acortandoEnlace) return
+        val cacheada = repository.obtenerUrlCortaGuardada(urlLarga)
+        if (!cacheada.isNullOrBlank()) {
+            _state.update { it.copy(urlCorta = cacheada, errorWeb = null) }
+            onStatusMessage("Enlace corto listo para compartir.", false)
+            return
+        }
+        scope.launch {
+            _state.update { it.copy(acortandoEnlace = true, errorWeb = null) }
+            val res = UrlShortener.acortarUrl(urlLarga)
+            if (isStopping || _state.value.urlTienda != urlLarga) {
+                _state.update { it.copy(acortandoEnlace = false) }
+                return@launch
+            }
+            res.onSuccess { urlCorta ->
+                repository.guardarUrlCorta(urlLarga, urlCorta)
+                _state.update {
+                    it.copy(
+                        urlCorta = urlCorta,
+                        acortandoEnlace = false,
+                        errorWeb = null
+                    )
+                }
+                onStatusMessage("Enlace corto listo para WhatsApp: $urlCorta", false)
+            }.onFailure {
+                _state.update { it.copy(acortandoEnlace = false) }
+                onStatusMessage(
+                    "No se pudo acortar el enlace. Revisa tu conexión a internet e intenta de nuevo.",
+                    true
+                )
+            }
+        }
+    }
+
+    fun usarEnlaceCompleto() {
+        repository.limpiarUrlCorta()
+        _state.update { it.copy(urlCorta = "") }
+        onStatusMessage("Se restauró el enlace completo del catálogo.", false)
     }
 
     private fun iniciarObservadorMeta() {

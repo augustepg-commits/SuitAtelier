@@ -307,6 +307,33 @@ class TallerRepository(context: Context) {
         prefs.edit().putString(KEY_WEB_BASE_URL, url.trim().trimEnd('/')).apply()
     }
 
+    fun obtenerUrlCortaGuardada(urlOriginal: String): String? {
+        val origenGuardado = prefs.getString(KEY_WEB_SHORT_SOURCE_URL, null)?.trim()
+        val cortaGuardada = prefs.getString(KEY_WEB_SHORT_URL, null)?.trim()
+        return if (!origenGuardado.isNullOrBlank() &&
+            origenGuardado == urlOriginal.trim() &&
+            !cortaGuardada.isNullOrBlank()
+        ) {
+            cortaGuardada
+        } else {
+            null
+        }
+    }
+
+    fun guardarUrlCorta(urlOriginal: String, urlCorta: String) {
+        prefs.edit()
+            .putString(KEY_WEB_SHORT_SOURCE_URL, urlOriginal.trim())
+            .putString(KEY_WEB_SHORT_URL, urlCorta.trim())
+            .apply()
+    }
+
+    fun limpiarUrlCorta() {
+        prefs.edit()
+            .remove(KEY_WEB_SHORT_SOURCE_URL)
+            .remove(KEY_WEB_SHORT_URL)
+            .apply()
+    }
+
     fun obtenerPedidosWebImportadosIds(): Set<String> {
         val raw = prefs.getString(KEY_IMPORTED_WEB_ORDER_IDS, "").orEmpty()
         if (raw.isBlank()) return emptySet()
@@ -335,6 +362,8 @@ class TallerRepository(context: Context) {
         private const val KEY_GUEST_MODE = "guest_mode_enabled"
         private const val KEY_WEB_CATALOG_ENABLED = "web_catalog_enabled"
         private const val KEY_WEB_BASE_URL = "web_store_base_url"
+        private const val KEY_WEB_SHORT_SOURCE_URL = "web_store_short_source_url"
+        private const val KEY_WEB_SHORT_URL = "web_store_short_url"
         private const val KEY_IMPORTED_WEB_ORDER_IDS = "imported_web_order_ids"
         private const val MAX_IMPORTED_WEB_IDS = 500
     }

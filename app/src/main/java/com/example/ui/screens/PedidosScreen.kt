@@ -95,6 +95,8 @@ fun PedidosScreen(
     onPublicarCatalogoAhora: () -> Unit,
     onBuscarPedidosWebAhora: () -> Unit,
     onActualizarDominioWeb: (String) -> Unit,
+    onAcortarEnlaceWeb: () -> Unit,
+    onUsarEnlaceCompleto: () -> Unit,
     onIniciarSesionGoogle: () -> Unit,
     onMensajeInfo: (String) -> Unit,
     onErrorLocal: (String) -> Unit
@@ -150,6 +152,8 @@ fun PedidosScreen(
                 onPublicarCatalogoAhora = onPublicarCatalogoAhora,
                 onBuscarPedidosWebAhora = onBuscarPedidosWebAhora,
                 onActualizarDominioWeb = onActualizarDominioWeb,
+                onAcortarEnlaceWeb = onAcortarEnlaceWeb,
+                onUsarEnlaceCompleto = onUsarEnlaceCompleto,
                 onIniciarSesionGoogle = onIniciarSesionGoogle,
                 onMensajeInfo = onMensajeInfo,
                 onErrorLocal = onErrorLocal,
