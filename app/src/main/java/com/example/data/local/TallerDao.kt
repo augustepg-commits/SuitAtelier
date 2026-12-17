@@ -9,6 +9,13 @@ import androidx.room.Update
 import com.example.util.formatearNumero
 import kotlinx.coroutines.flow.Flow
 
+data class WebOrderLineInput(
+    val productoId: Int,
+    val nombreProducto: String,
+    val cantidad: Int,
+    val precioUnitario: Double
+)
+
 @Dao
 interface TallerDao {
     // --- Materiales ---
@@ -49,6 +56,9 @@ interface TallerDao {
 
     @Query("SELECT * FROM productos ORDER BY id ASC")
     suspend fun obtenerProductosAhora(): List<ProductoEntity>
+
+    @Query("SELECT * FROM productos WHERE id = :id LIMIT 1")
+    suspend fun obtenerProductoPorId(id: Int): ProductoEntity?
 
     @Query("SELECT * FROM recetas")
     fun observarTodasLasRecetas(): Flow<List<RecetaItemEntity>>
@@ -218,6 +228,109 @@ interface TallerDao {
             clienteTelefono = clienteTelefono.trim().ifEmpty { "Sin teléfono" },
             pedidoListo = false,
             pagoRecibido = false,
+            concretado = false,
+            totalVenta = totalVenta,
+            totalCostoMateriales = totalCosto,
+            gananciaNeta = totalVenta - totalCosto
+        )
+        val idPedido = insertarPedido(nuevoPedido).toInt()
+        for (item in listaParaGuardar) {
+            insertarPedidoItem(item.copy(pedidoId = idPedido))
+        }
+        return Result.success(nuevoPedido.copy(id = idPedido))
+    }
+
+    @Transaction
+    suspend fun crearPedidoDesdeWeb(
+        clienteNombre: String,
+        clienteTelefono: String,
+        notasCliente: String,
+        itemsWeb: List<WebOrderLineInput>
+    ): Result<PedidoEntity> {
+        if (itemsWeb.isEmpty()) {
+            return Result.failure(IllegalArgumentException("El pedido web no contiene productos."))
+        }
+
+        var totalVenta = 0.0
+        var totalCosto = 0.0
+        val listaParaGuardar = mutableListOf<PedidoItemEntity>()
+        var huboProductoNoEncontrado = false
+
+        for (linea in itemsWeb) {
+            val cantidad = linea.cantidad.coerceIn(0, 500)
+            if (cantidad <= 0) continue
+
+            val productoLocal = if (linea.productoId > 0) obtenerProductoPorId(linea.productoId) else null
+            if (productoLocal != null) {
+                val receta = obtenerRecetaDeProducto(productoLocal.id)
+                var costoUnitarioProducto = 0.0
+                for (r in receta) {
+                    val mat = obtenerMaterialPorId(r.materialId)
+                    if (mat != null) {
+                        costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
+                    }
+                }
+                val precioAutoritativo = productoLocal.precioVenta.coerceAtLeast(0.0)
+                totalVenta += precioAutoritativo * cantidad
+                totalCosto += costoUnitarioProducto * cantidad
+                val nombreDisplay = if (productoLocal.genero.isNotBlank()) {
+                    "${productoLocal.nombre} (${productoLocal.genero})"
+                } else {
+                    productoLocal.nombre
+                }
+                listaParaGuardar.add(
+                    PedidoItemEntity(
+                        pedidoId = 0,
+                        productoId = productoLocal.id,
+                        nombreProducto = nombreDisplay,
+                        cantidad = cantidad,
+                        precioUnitario = precioAutoritativo,
+                        costoMaterialUnitario = costoUnitarioProducto
+                    )
+                )
+            } else {
+                huboProductoNoEncontrado = true
+                val precioFallback = if (linea.precioUnitario.isFinite()) {
+                    linea.precioUnitario.coerceIn(0.0, 1_000_000_000.0)
+                } else {
+                    0.0
+                }
+                totalVenta += precioFallback * cantidad
+                listaParaGuardar.add(
+                    PedidoItemEntity(
+                        pedidoId = 0,
+                        productoId = 0,
+                        nombreProducto = linea.nombreProducto.trim().ifEmpty { "Producto web" },
+                        cantidad = cantidad,
+                        precioUnitario = precioFallback,
+                        costoMaterialUnitario = 0.0
+                    )
+                )
+            }
+        }
+
+        if (listaParaGuardar.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Las cantidades del pedido web deben ser mayores a 0."))
+        }
+
+        val notasPartes = mutableListOf("Pedido web")
+        val notasLimpias = notasCliente.trim()
+        if (notasLimpias.isNotEmpty()) {
+            notasPartes.add(notasLimpias)
+        }
+        if (huboProductoNoEncontrado) {
+            notasPartes.add("Revisar: algún producto ya no está en el catálogo local.")
+        }
+
+        val siguienteNumero = obtenerUltimoNumeroPedido() + 1
+        val nuevoPedido = PedidoEntity(
+            numeroPedido = siguienteNumero,
+            clienteNombre = clienteNombre.trim().ifEmpty { "Cliente web" },
+            clienteTelefono = clienteTelefono.trim().ifEmpty { "Sin teléfono" },
+            notas = notasPartes.joinToString(" • ").take(1900),
+            pedidoListo = false,
+            pagoRecibido = false,
+            montoAbonado = 0.0,
             concretado = false,
             totalVenta = totalVenta,
             totalCostoMateriales = totalCosto,

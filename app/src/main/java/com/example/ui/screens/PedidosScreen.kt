@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddShoppingCart
 import androidx.compose.material.icons.rounded.PendingActions
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -50,18 +52,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
 import com.example.data.local.ProductoEntity
 import com.example.ui.PedidosSubVista
+import com.example.ui.WebStoreUiState
 import com.example.ui.components.PedidoPendienteCard
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
+import com.example.ui.theme.StatusReadyGreen
+import com.example.ui.theme.StatusReadyGreenContainer
 import com.example.util.ProductoMiniatura
 import com.example.util.formatearNumero
 
@@ -69,10 +76,13 @@ import com.example.util.formatearNumero
 fun PedidosScreen(
     subVista: PedidosSubVista,
     onCambiarSubVista: (PedidosSubVista) -> Unit,
+    nombreTaller: String,
     productos: List<ProductoEntity>,
     pedidosPendientes: List<PedidoEntity>,
     todosLosItems: List<PedidoItemEntity>,
     moneda: String,
+    esModoInvitado: Boolean,
+    webStoreState: WebStoreUiState,
     onCrearPedido: (String, String, List<Pair<ProductoEntity, Int>>) -> Unit,
     onCambiarEstado: (PedidoEntity, Boolean, Boolean) -> Unit,
     onMarcarPagoNoRecibido: (PedidoEntity) -> Unit,
@@ -80,14 +90,24 @@ fun PedidosScreen(
     onVerDetalle: (PedidoEntity) -> Unit,
     onEditarPedido: (PedidoEntity) -> Unit,
     onAbrirNotas: (PedidoEntity) -> Unit,
-    onEnviarWhatsApp: (PedidoEntity) -> Unit
+    onEnviarWhatsApp: (PedidoEntity) -> Unit,
+    onToggleCatalogoWeb: (Boolean) -> Unit,
+    onPublicarCatalogoAhora: () -> Unit,
+    onBuscarPedidosWebAhora: () -> Unit,
+    onActualizarDominioWeb: (String) -> Unit,
+    onIniciarSesionGoogle: () -> Unit,
+    onMensajeInfo: (String) -> Unit,
+    onErrorLocal: (String) -> Unit
 ) {
     when (subVista) {
         PedidosSubVista.MENU -> {
             PedidosMenuPrincipal(
                 cantidadPendientes = pedidosPendientes.size,
+                esModoInvitado = esModoInvitado,
+                catalogoWebActivo = webStoreState.catalogoActivo,
                 onIrACrearPedido = { onCambiarSubVista(PedidosSubVista.CREAR) },
-                onIrAPedidosPendientes = { onCambiarSubVista(PedidosSubVista.PENDIENTES) }
+                onIrAPedidosPendientes = { onCambiarSubVista(PedidosSubVista.PENDIENTES) },
+                onIrAPedidoWeb = { onCambiarSubVista(PedidosSubVista.PEDIDO_WEB) }
             )
         }
 
@@ -118,14 +138,35 @@ fun PedidosScreen(
                 onIrACrearPedido = { onCambiarSubVista(PedidosSubVista.CREAR) }
             )
         }
+
+        PedidosSubVista.PEDIDO_WEB -> {
+            PedidoWebScreen(
+                esModoInvitado = esModoInvitado,
+                nombreTaller = nombreTaller,
+                productos = productos,
+                moneda = moneda,
+                webStoreState = webStoreState,
+                onToggleCatalogoWeb = onToggleCatalogoWeb,
+                onPublicarCatalogoAhora = onPublicarCatalogoAhora,
+                onBuscarPedidosWebAhora = onBuscarPedidosWebAhora,
+                onActualizarDominioWeb = onActualizarDominioWeb,
+                onIniciarSesionGoogle = onIniciarSesionGoogle,
+                onMensajeInfo = onMensajeInfo,
+                onErrorLocal = onErrorLocal,
+                onVolverAMenu = { onCambiarSubVista(PedidosSubVista.MENU) }
+            )
+        }
     }
 }
 
 @Composable
 private fun PedidosMenuPrincipal(
     cantidadPendientes: Int,
+    esModoInvitado: Boolean,
+    catalogoWebActivo: Boolean,
     onIrACrearPedido: () -> Unit,
-    onIrAPedidosPendientes: () -> Unit
+    onIrAPedidosPendientes: () -> Unit,
+    onIrAPedidoWeb: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -267,7 +308,110 @@ private fun PedidosMenuPrincipal(
             }
         }
     }
+
+    val (etiquetaEstado, colorFondoEstado, colorTextoEstado, subtituloWeb) = when {
+        esModoInvitado -> QuadWebCardState(
+            etiqueta = stringResource(R.string.web_orders_status_requires_account),
+            fondo = MaterialTheme.colorScheme.surfaceContainerHigh,
+            texto = MaterialTheme.colorScheme.onSurfaceVariant,
+            subtitulo = stringResource(R.string.web_orders_card_subtitle_guest)
+        )
+        catalogoWebActivo -> QuadWebCardState(
+            etiqueta = stringResource(R.string.web_orders_status_active),
+            fondo = StatusReadyGreenContainer,
+            texto = StatusReadyGreen,
+            subtitulo = stringResource(R.string.web_orders_card_subtitle_active)
+        )
+        else -> QuadWebCardState(
+            etiqueta = stringResource(R.string.web_orders_status_inactive),
+            fondo = MaterialTheme.colorScheme.secondaryContainer,
+            texto = MaterialTheme.colorScheme.onSecondaryContainer,
+            subtitulo = stringResource(R.string.web_orders_card_subtitle_inactive)
+        )
+    }
+
+    ElevatedCard(
+        onClick = onIrAPedidoWeb,
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 96.dp)
+            .testTag("orders_menu_web_card")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.size(52.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Storefront,
+                        contentDescription = stringResource(R.string.web_orders_title),
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.web_orders_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        color = colorFondoEstado,
+                        shape = CircleShape
+                    ) {
+                        Text(
+                            text = etiquetaEstado,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colorTextoEstado,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = subtituloWeb,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }
+
+private data class QuadWebCardState(
+    val etiqueta: String,
+    val fondo: androidx.compose.ui.graphics.Color,
+    val texto: androidx.compose.ui.graphics.Color,
+    val subtitulo: String
+)
 
 @Composable
 private fun CrearPedidoContent(

@@ -16,7 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Restore
@@ -33,6 +40,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,7 +51,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.backup.TallerBackupPayload
+import com.example.ui.CloudBackupUiState
 import com.example.ui.theme.StatusPendingRed
+import com.example.ui.theme.StatusPendingRedContainer
+import com.example.ui.theme.StatusReadyGreen
 import com.example.util.formatearFecha
 
 @Composable
@@ -53,8 +64,15 @@ fun RespaldoScreen(
     cantidadPedidosPendientes: Int,
     cantidadVentasConcretadas: Int,
     ocupado: Boolean,
+    cloudState: CloudBackupUiState,
     respaldoPendienteConfirmar: TallerBackupPayload?,
+    esRespaldoPendienteDeNube: Boolean,
     sugerirNombreArchivo: () -> String,
+    onToggleRespaldoAutomatico: (Boolean) -> Unit,
+    onRespaldarEnNubeAhora: () -> Unit,
+    onSolicitarRestaurarDesdeNube: () -> Unit,
+    onIniciarSesionGoogle: () -> Unit,
+    onCerrarSesion: () -> Unit,
     onExportarAUri: (Uri) -> Unit,
     onCompartirArchivo: ((Uri, String) -> Unit) -> Unit,
     onCargarDesdeUri: (Uri) -> Unit,
@@ -80,6 +98,221 @@ fun RespaldoScreen(
     ) { uri ->
         if (uri != null) {
             onCargarDesdeUri(uri)
+        }
+    }
+
+    val accionesOcupadas = ocupado || cloudState.sincronizandoNube
+
+    // Tarjeta Cuenta de Google y respaldo automático en la nube (o modo invitado)
+    ElevatedCard(
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("cloud_backup_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (cloudState.esModoInvitado) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Modo invitado",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                }
+
+                Text(
+                    text = "Estás usando la aplicación sin cuenta de Google. Todos tus datos se guardan solo en este teléfono. Inicia sesión con Google cuando quieras activar el respaldo automático en la nube.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Button(
+                    enabled = !ocupado,
+                    onClick = onIniciarSesionGoogle,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .testTag("guest_sign_in_google_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Iniciar sesión con Google")
+                }
+            } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = when {
+                        cloudState.sincronizandoNube -> Icons.Rounded.CloudSync
+                        cloudState.errorNube != null -> Icons.Rounded.CloudOff
+                        cloudState.existeRespaldoEnNube -> Icons.Rounded.CloudDone
+                        else -> Icons.Rounded.AccountCircle
+                    },
+                    contentDescription = null,
+                    tint = when {
+                        cloudState.errorNube != null -> StatusPendingRed
+                        cloudState.existeRespaldoEnNube -> StatusReadyGreen
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Respaldo automático en Google",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Cuenta vinculada",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = cloudState.userEmail?.takeIf { it.isNotBlank() } ?: "Sesión de Google activa",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+
+            val textoEstadoNube = when {
+                cloudState.sincronizandoNube -> "Sincronizando con tu cuenta de Google…"
+                cloudState.ultimoRespaldoNubeMillis != null ->
+                    "Último respaldo: ${formatearFecha(cloudState.ultimoRespaldoNubeMillis)} " +
+                        "(${cloudState.conteoNubeMateriales} mat., ${cloudState.conteoNubeProductos} prod., ${cloudState.conteoNubePedidos} ped.)"
+                else -> "Aún no hay un respaldo guardado en tu cuenta de Google."
+            }
+            Text(
+                text = textoEstadoNube,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (cloudState.errorNube != null) {
+                Surface(
+                    color = StatusPendingRedContainer,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = cloudState.errorNube,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StatusPendingRed,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        text = "Guardar cambios automáticamente",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Sube tus datos de texto y cuentas al hacer cambios.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = cloudState.respaldoAutomaticoActivo,
+                    onCheckedChange = onToggleRespaldoAutomatico,
+                    modifier = Modifier.testTag("auto_backup_switch")
+                )
+            }
+
+            if (cloudState.sincronizandoNube) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            Button(
+                enabled = !accionesOcupadas,
+                onClick = onRespaldarEnNubeAhora,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("cloud_backup_now_button")
+            ) {
+                Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Respaldar ahora en la nube")
+            }
+
+            OutlinedButton(
+                enabled = !accionesOcupadas,
+                onClick = onSolicitarRestaurarDesdeNube,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("cloud_restore_now_button")
+            ) {
+                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Restaurar desde la nube")
+            }
+
+            Text(
+                text = "Nota: las fotos de productos y materiales se guardan únicamente en la memoria de tu teléfono.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            HorizontalDivider()
+
+            TextButton(
+                enabled = !accionesOcupadas,
+                onClick = onCerrarSesion,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("backup_sign_out_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Cerrar sesión de Google")
+            }
+            }
         }
     }
 
@@ -163,7 +396,7 @@ fun RespaldoScreen(
             )
 
             Button(
-                enabled = !ocupado,
+                enabled = !accionesOcupadas,
                 onClick = {
                     try {
                         crearDocumentoLauncher.launch(sugerirNombreArchivo())
@@ -182,7 +415,7 @@ fun RespaldoScreen(
             }
 
             OutlinedButton(
-                enabled = !ocupado,
+                enabled = !accionesOcupadas,
                 onClick = {
                     onCompartirArchivo { uri, nombreArchivo ->
                         val intent = Intent(Intent.ACTION_SEND).apply {
@@ -242,7 +475,7 @@ fun RespaldoScreen(
             )
 
             OutlinedButton(
-                enabled = !ocupado,
+                enabled = !accionesOcupadas,
                 onClick = {
                     try {
                         abrirDocumentoLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
@@ -281,7 +514,11 @@ fun RespaldoScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Archivo válido encontrado para:",
+                        text = if (esRespaldoPendienteDeNube) {
+                            "Respaldo en tu cuenta de Google encontrado para:"
+                        } else {
+                            "Archivo válido encontrado para:"
+                        },
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -290,7 +527,11 @@ fun RespaldoScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Exportado: ${formatearFecha(respaldoPendienteConfirmar.fechaExportacionMillis)}",
+                        text = if (esRespaldoPendienteDeNube) {
+                            "Guardado: ${formatearFecha(respaldoPendienteConfirmar.fechaExportacionMillis)}"
+                        } else {
+                            "Exportado: ${formatearFecha(respaldoPendienteConfirmar.fechaExportacionMillis)}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -300,7 +541,7 @@ fun RespaldoScreen(
                     Text("• Pedidos totales: ${respaldoPendienteConfirmar.pedidos.size}")
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
-                        text = "Al restaurar, se reemplazarán los datos actuales de este dispositivo por los del archivo seleccionado.",
+                        text = "Al restaurar, se reemplazarán los datos actuales de este dispositivo por los del respaldo seleccionado.",
                         style = MaterialTheme.typography.bodySmall,
                         color = StatusPendingRed,
                         fontWeight = FontWeight.SemiBold

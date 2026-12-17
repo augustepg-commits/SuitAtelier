@@ -1,0 +1,494 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+             id.size() >= 1 &&
+             id.size() <= 128 &&
+             id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamps(data) {
+      return data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isPositiveInt32(value) {
+      return value is int && value >= 1 && value <= 2147483647;
+    }
+
+    function isNonNegInt32(value) {
+      return value is int && value >= 0 && value <= 2147483647;
+    }
+
+    function isNonNegAmount(value) {
+      return value is number && value >= 0 && value <= 1000000000;
+    }
+
+    function isSignedAmount(value) {
+      return value is number && value >= -1000000000 && value <= 1000000000;
+    }
+
+    // --- Entity Validation Blueprints (called on both create and update) ---
+    function isValidUserBackup(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.nombreTaller is string &&
+             data.nombreTaller.size() >= 1 &&
+             data.nombreTaller.size() <= 150 &&
+             data.simboloMoneda is string &&
+             data.simboloMoneda.size() >= 1 &&
+             data.simboloMoneda.size() <= 10 &&
+             isNonNegInt32(data.materialesCount) &&
+             isNonNegInt32(data.productosCount) &&
+             isNonNegInt32(data.pedidosCount) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             isValidTimestamps(data);
+    }
+
+    function isValidMaterial(data) {
+      return isPositiveInt32(data.localId) &&
+             data.nombre is string &&
+             data.nombre.size() >= 1 &&
+             data.nombre.size() <= 200 &&
+             data.unidad is string &&
+             data.unidad.size() >= 1 &&
+             data.unidad.size() <= 40 &&
+             isNonNegAmount(data.costoUnitario) &&
+             isNonNegAmount(data.cantidadDisponible) &&
+             data.imagenPath is string &&
+             data.imagenPath.size() <= 500 &&
+             isValidTimestamps(data);
+    }
+
+    function isValidProducto(data) {
+      return isPositiveInt32(data.localId) &&
+             data.nombre is string &&
+             data.nombre.size() >= 1 &&
+             data.nombre.size() <= 200 &&
+             data.genero is string &&
+             data.genero.size() <= 60 &&
+             isNonNegAmount(data.precioVenta) &&
+             data.imagenPath is string &&
+             data.imagenPath.size() <= 500 &&
+             isValidTimestamps(data);
+    }
+
+    function isValidReceta(data) {
+      return isPositiveInt32(data.localId) &&
+             isPositiveInt32(data.productoId) &&
+             isPositiveInt32(data.materialId) &&
+             isNonNegAmount(data.cantidadUsada) &&
+             isValidTimestamps(data);
+    }
+
+    function isValidPedido(data) {
+      return isPositiveInt32(data.localId) &&
+             isNonNegInt32(data.numeroPedido) &&
+             data.clienteNombre is string &&
+             data.clienteNombre.size() <= 200 &&
+             data.clienteTelefono is string &&
+             data.clienteTelefono.size() <= 50 &&
+             data.notas is string &&
+             data.notas.size() <= 2000 &&
+             data.pedidoListo is bool &&
+             data.pagoRecibido is bool &&
+             isNonNegAmount(data.montoAbonado) &&
+             data.concretado is bool &&
+             isNonNegAmount(data.totalVenta) &&
+             isNonNegAmount(data.totalCostoMateriales) &&
+             isSignedAmount(data.gananciaNeta) &&
+             data.fechaCreacionMillis is int &&
+             data.fechaCreacionMillis >= 0 &&
+             data.fechaCreacionMillis <= 9999999999999 &&
+             (!('fechaConcretadoMillis' in data) ||
+               (data.fechaConcretadoMillis is int &&
+                data.fechaConcretadoMillis >= 0 &&
+                data.fechaConcretadoMillis <= 9999999999999)) &&
+             isValidTimestamps(data);
+    }
+
+    function isValidPedidoItem(data) {
+      return isPositiveInt32(data.localId) &&
+             isPositiveInt32(data.pedidoId) &&
+             isNonNegInt32(data.productoId) &&
+             data.nombreProducto is string &&
+             data.nombreProducto.size() >= 1 &&
+             data.nombreProducto.size() <= 200 &&
+             data.cantidad is int &&
+             data.cantidad >= 1 &&
+             data.cantidad <= 1000000 &&
+             isNonNegAmount(data.precioUnitario) &&
+             isNonNegAmount(data.costoMaterialUnitario) &&
+             isValidTimestamps(data);
+    }
+
+    function isValidTienda(data, storeId) {
+      return data.ownerId is string &&
+             data.ownerId == storeId &&
+             data.ownerId == request.auth.uid &&
+             data.nombreTaller is string &&
+             data.nombreTaller.size() >= 1 &&
+             data.nombreTaller.size() <= 150 &&
+             data.simboloMoneda is string &&
+             data.simboloMoneda.size() >= 1 &&
+             data.simboloMoneda.size() <= 10 &&
+             data.activa is bool &&
+             isNonNegInt32(data.productosCount) &&
+             isValidTimestamps(data);
+    }
+
+    function isValidProductoCatalogo(data) {
+      return isPositiveInt32(data.localId) &&
+             data.nombre is string &&
+             data.nombre.size() >= 1 &&
+             data.nombre.size() <= 200 &&
+             data.genero is string &&
+             data.genero.size() <= 60 &&
+             isNonNegAmount(data.precioVenta) &&
+             data.disponible is bool &&
+             isValidTimestamps(data);
+    }
+
+    function isValidWebOrderItem(item) {
+      return item is map &&
+             item.keys().hasAll(['productoId', 'nombreProducto', 'cantidad', 'precioUnitario']) &&
+             item.keys().hasOnly(['productoId', 'nombreProducto', 'cantidad', 'precioUnitario']) &&
+             isPositiveInt32(item.productoId) &&
+             item.nombreProducto is string &&
+             item.nombreProducto.size() >= 1 &&
+             item.nombreProducto.size() <= 200 &&
+             item.cantidad is int &&
+             item.cantidad >= 1 &&
+             item.cantidad <= 500 &&
+             isNonNegAmount(item.precioUnitario);
+    }
+
+    function isValidPedidoWeb(data, storeId) {
+      return data.storeId is string &&
+             data.storeId == storeId &&
+             data.clienteUid is string &&
+             data.clienteUid.size() >= 1 &&
+             data.clienteUid.size() <= 128 &&
+             data.clienteNombre is string &&
+             data.clienteNombre.size() >= 1 &&
+             data.clienteNombre.size() <= 150 &&
+             data.clienteTelefono is string &&
+             data.clienteTelefono.size() >= 1 &&
+             data.clienteTelefono.size() <= 40 &&
+             data.notas is string &&
+             data.notas.size() <= 500 &&
+             data.items is list &&
+             data.items.size() >= 1 &&
+             data.items.size() <= 30 &&
+             isValidWebOrderItem(data.items[0]) &&
+             isNonNegAmount(data.totalEstimado) &&
+             data.estado in ['pendiente', 'importado', 'descartado'] &&
+             isValidTimestamps(data);
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'nombreTaller', 'simboloMoneda',
+                         'materialesCount', 'productosCount', 'pedidosCount',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'nombreTaller', 'simboloMoneda',
+                         'materialesCount', 'productosCount', 'pedidosCount',
+                         'email', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserBackup(incoming(), userId);
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'nombreTaller', 'simboloMoneda',
+                         'materialesCount', 'productosCount', 'pedidosCount',
+                         'email', 'updatedAt'
+                       ]) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserBackup(incoming(), userId);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /materiales/{materialId} {
+        allow get: if isValidId(materialId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(materialId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'nombre', 'unidad',
+                           'costoUnitario', 'cantidadDisponible', 'imagenPath',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'nombre', 'unidad',
+                           'costoUnitario', 'cantidadDisponible', 'imagenPath',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidMaterial(incoming());
+        allow update: if isValidId(materialId) &&
+                         isOwner(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'nombre', 'unidad',
+                           'costoUnitario', 'cantidadDisponible', 'imagenPath',
+                           'updatedAt'
+                         ]) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidMaterial(incoming());
+        allow delete: if isValidId(materialId) && isOwner(userId);
+      }
+
+      match /productos/{productoId} {
+        allow get: if isValidId(productoId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(productoId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'nombre', 'genero',
+                           'precioVenta', 'imagenPath',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'nombre', 'genero',
+                           'precioVenta', 'imagenPath',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProducto(incoming());
+        allow update: if isValidId(productoId) &&
+                         isOwner(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'nombre', 'genero',
+                           'precioVenta', 'imagenPath',
+                           'updatedAt'
+                         ]) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidProducto(incoming());
+        allow delete: if isValidId(productoId) && isOwner(userId);
+      }
+
+      match /recetas/{recetaId} {
+        allow get: if isValidId(recetaId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(recetaId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'productoId', 'materialId',
+                           'cantidadUsada', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'productoId', 'materialId',
+                           'cantidadUsada', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidReceta(incoming());
+        allow update: if isValidId(recetaId) &&
+                         isOwner(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'productoId', 'materialId',
+                           'cantidadUsada', 'updatedAt'
+                         ]) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidReceta(incoming());
+        allow delete: if isValidId(recetaId) && isOwner(userId);
+      }
+
+      match /pedidos/{pedidoId} {
+        allow get: if isValidId(pedidoId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(pedidoId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'numeroPedido', 'clienteNombre',
+                           'clienteTelefono', 'notas', 'pedidoListo',
+                           'pagoRecibido', 'montoAbonado', 'concretado',
+                           'totalVenta', 'totalCostoMateriales', 'gananciaNeta',
+                           'fechaCreacionMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'numeroPedido', 'clienteNombre',
+                           'clienteTelefono', 'notas', 'pedidoListo',
+                           'pagoRecibido', 'montoAbonado', 'concretado',
+                           'totalVenta', 'totalCostoMateriales', 'gananciaNeta',
+                           'fechaCreacionMillis', 'fechaConcretadoMillis',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPedido(incoming());
+        allow update: if isValidId(pedidoId) &&
+                         isOwner(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'numeroPedido', 'clienteNombre',
+                           'clienteTelefono', 'notas', 'pedidoListo',
+                           'pagoRecibido', 'montoAbonado', 'concretado',
+                           'totalVenta', 'totalCostoMateriales', 'gananciaNeta',
+                           'fechaCreacionMillis', 'fechaConcretadoMillis',
+                           'updatedAt'
+                         ]) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPedido(incoming());
+        allow delete: if isValidId(pedidoId) && isOwner(userId);
+      }
+
+      match /pedido_items/{itemId} {
+        allow get: if isValidId(itemId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(itemId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'pedidoId', 'productoId',
+                           'nombreProducto', 'cantidad', 'precioUnitario',
+                           'costoMaterialUnitario', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'pedidoId', 'productoId',
+                           'nombreProducto', 'cantidad', 'precioUnitario',
+                           'costoMaterialUnitario', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPedidoItem(incoming());
+        allow update: if isValidId(itemId) &&
+                         isOwner(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'pedidoId', 'productoId',
+                           'nombreProducto', 'cantidad', 'precioUnitario',
+                           'costoMaterialUnitario', 'updatedAt'
+                         ]) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidPedidoItem(incoming());
+        allow delete: if isValidId(itemId) && isOwner(userId);
+      }
+    }
+
+    // --- Public Web Storefront & Incoming Web Orders ---
+    match /tiendas/{storeId} {
+      allow get: if isValidId(storeId) &&
+                    (isOwner(storeId) || (resource != null && existing().activa == true));
+      allow list: if false;
+      allow create: if isValidId(storeId) &&
+                       isOwner(storeId) &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'nombreTaller', 'simboloMoneda',
+                         'activa', 'productosCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'nombreTaller', 'simboloMoneda',
+                         'activa', 'productosCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTienda(incoming(), storeId);
+      allow update: if isSignedIn() &&
+                       isValidId(storeId) &&
+                       isOwner(storeId) &&
+                       isValidTienda(incoming(), storeId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'nombreTaller', 'simboloMoneda',
+                         'activa', 'productosCount', 'updatedAt'
+                       ]) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(storeId) && isOwner(storeId);
+
+      match /catalogo/{productoId} {
+        allow get: if isValidId(storeId) &&
+                      isValidId(productoId) &&
+                      (isOwner(storeId) || (resource != null && existing().disponible == true));
+        allow list: if isOwner(storeId) ||
+                       (isValidId(storeId) && resource.data.disponible == true);
+        allow create: if isValidId(storeId) &&
+                         isValidId(productoId) &&
+                         isOwner(storeId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'nombre', 'genero',
+                           'precioVenta', 'disponible', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'nombre', 'genero',
+                           'precioVenta', 'disponible', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProductoCatalogo(incoming());
+        allow update: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(productoId) &&
+                         isOwner(storeId) &&
+                         isValidProductoCatalogo(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'nombre', 'genero',
+                           'precioVenta', 'disponible', 'updatedAt'
+                         ]) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(storeId) && isValidId(productoId) && isOwner(storeId);
+      }
+
+      match /pedidos_web/{orderId} {
+        // PII isolated strictly to the store owner
+        allow get: if isValidId(storeId) && isValidId(orderId) && isOwner(storeId);
+        allow list: if isOwner(storeId);
+        // Evaluation order: Auth -> IDs -> Static schema -> Relational DB read
+        allow create: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(orderId) &&
+                         incoming().keys().hasAll([
+                           'storeId', 'clienteUid', 'clienteNombre',
+                           'clienteTelefono', 'notas', 'items',
+                           'totalEstimado', 'estado', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'storeId', 'clienteUid', 'clienteNombre',
+                           'clienteTelefono', 'notas', 'items',
+                           'totalEstimado', 'estado', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().clienteUid == request.auth.uid &&
+                         incoming().estado == 'pendiente' &&
+                         isValidPedidoWeb(incoming(), storeId) &&
+                         exists(/databases/$(database)/documents/tiendas/$(storeId)) &&
+                         get(/databases/$(database)/documents/tiendas/$(storeId)).data.activa == true;
+        // Terminal state lock: only owner can transition 'pendiente' -> 'importado' | 'descartado'
+        allow update: if isSignedIn() &&
+                         isValidId(storeId) &&
+                         isValidId(orderId) &&
+                         isOwner(storeId) &&
+                         isValidPedidoWeb(incoming(), storeId) &&
+                         existing().estado == 'pendiente' &&
+                         incoming().estado in ['importado', 'descartado'] &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['estado', 'updatedAt']) &&
+                         incoming().storeId == existing().storeId &&
+                         incoming().clienteUid == existing().clienteUid &&
+                         incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(storeId) && isValidId(orderId) && isOwner(storeId);
+      }
+    }
+  }
+}

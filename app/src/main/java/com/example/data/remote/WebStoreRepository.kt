@@ -1,0 +1,357 @@
+package com.example.data.remote
+
+import androidx.annotation.Keep
+import com.example.data.local.ProductoEntity
+import com.example.data.repository.TallerConfig
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+@Keep
+@IgnoreExtraProperties
+data class WebStoreMeta(
+    @DocumentId val id: String = "",
+    val ownerId: String = "",
+    val nombreTaller: String = "",
+    val simboloMoneda: String = "$",
+    val activa: Boolean = false,
+    val productosCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+data class WebOrderItemDto(
+    val productoId: Int,
+    val nombreProducto: String,
+    val cantidad: Int,
+    val precioUnitario: Double
+)
+
+data class IncomingWebOrder(
+    val id: String,
+    val storeId: String,
+    val clienteUid: String,
+    val clienteNombre: String,
+    val clienteTelefono: String,
+    val notas: String,
+    val items: List<WebOrderItemDto>,
+    val totalEstimado: Double,
+    val estado: String,
+    val createdAtMillis: Long
+)
+
+private sealed interface WebBatchOp {
+    data class Set(val ref: DocumentReference, val data: Map<String, Any>) : WebBatchOp
+    data class Update(val ref: DocumentReference, val data: Map<String, Any>) : WebBatchOp
+    data class Delete(val ref: DocumentReference) : WebBatchOp
+}
+
+class WebStoreRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    private fun requireUserId(expectedUid: String): String {
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            throw IllegalStateException("Debes iniciar sesión con Google para gestionar tu catálogo web.")
+        }
+        check(uid == expectedUid) { "La sesión activa no coincide con el usuario solicitado." }
+        return uid
+    }
+
+    fun observeStoreMeta(expectedUid: String): Flow<WebStoreMeta?> = flow {
+        val uid = requireUserId(expectedUid)
+        val path = "$COLLECTION_TIENDAS/$uid"
+        emitAll(
+            db.collection(COLLECTION_TIENDAS).document(uid)
+                .snapshots()
+                .map { snapshot ->
+                    if (snapshot.exists()) {
+                        snapshot.toObject(
+                            WebStoreMeta::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                    } else {
+                        null
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.GET, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    fun observePendingWebOrders(expectedUid: String): Flow<List<IncomingWebOrder>> = flow {
+        val uid = requireUserId(expectedUid)
+        val path = "$COLLECTION_TIENDAS/$uid/$SUB_PEDIDOS_WEB"
+        emitAll(
+            db.collection(COLLECTION_TIENDAS).document(uid)
+                .collection(SUB_PEDIDOS_WEB)
+                .snapshots()
+                .map { querySnapshot ->
+                    querySnapshot.documents
+                        .mapNotNull(::parsePendingOrder)
+                        .sortedBy { it.createdAtMillis }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun fetchPendingWebOrders(expectedUid: String): Result<List<IncomingWebOrder>> {
+        val path = "$COLLECTION_TIENDAS/$expectedUid/$SUB_PEDIDOS_WEB"
+        return try {
+            val uid = requireUserId(expectedUid)
+            val snap = db.collection(COLLECTION_TIENDAS).document(uid)
+                .collection(SUB_PEDIDOS_WEB)
+                .get()
+                .await()
+            val orders = snap.documents
+                .mapNotNull(::parsePendingOrder)
+                .sortedBy { it.createdAtMillis }
+            Result.success(orders)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (auth.currentUser?.uid == expectedUid) {
+                handleFirestoreError(e, OperationType.LIST, path)
+            }
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Publishes ONLY public storefront fields (nombre, genero, precioVenta).
+     * Never writes recipes, material costs, profit margins, local imagenPath, or owner email.
+     */
+    suspend fun publishStoreCatalog(
+        expectedUid: String,
+        config: TallerConfig,
+        productos: List<ProductoEntity>,
+        activa: Boolean
+    ): Result<Unit> {
+        var activePath = "$COLLECTION_TIENDAS/$expectedUid"
+        var activeOp = OperationType.WRITE
+        return try {
+            val uid = requireUserId(expectedUid)
+            val storeRef = db.collection(COLLECTION_TIENDAS).document(uid)
+            val catalogCol = storeRef.collection(SUB_CATALOGO)
+
+            activeOp = OperationType.GET
+            activePath = storeRef.path
+            val storeExists = storeRef.get().await().exists()
+
+            activeOp = OperationType.LIST
+            activePath = catalogCol.path
+            val existingCatalogIds = catalogCol.get().await().documents.mapTo(mutableSetOf()) { it.id }
+
+            val validProductos = productos.filter { it.id > 0 }
+            val ops = mutableListOf<WebBatchOp>()
+            val nextCatalogIds = mutableSetOf<String>()
+
+            for (prod in validProductos) {
+                val docId = "prod_${prod.id}"
+                nextCatalogIds += docId
+                val ref = catalogCol.document(docId)
+                val mutableFields = mapOf<String, Any>(
+                    "nombre" to sanitizeRequired(prod.nombre, "Producto", 200),
+                    "genero" to sanitizeOptional(prod.genero, 60),
+                    "precioVenta" to sanitizeNonNegDouble(prod.precioVenta),
+                    "disponible" to activa,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (docId in existingCatalogIds) {
+                    ops += WebBatchOp.Update(ref, mutableFields)
+                } else {
+                    ops += WebBatchOp.Set(
+                        ref,
+                        mutableFields + mapOf(
+                            "localId" to prod.id.toLong(),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+
+            (existingCatalogIds - nextCatalogIds).forEach { staleId ->
+                ops += WebBatchOp.Delete(catalogCol.document(staleId))
+            }
+
+            // Write header document last so updatedAt/activa mark a completed catalog sync.
+            val headerMutableFields = mapOf<String, Any>(
+                "nombreTaller" to sanitizeRequired(config.nombreTaller, DEFAULT_TALLER_NAME, 150),
+                "simboloMoneda" to sanitizeRequired(config.simboloMoneda, DEFAULT_CURRENCY, 10),
+                "activa" to activa,
+                "productosCount" to validProductos.size.toLong(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (storeExists) {
+                ops += WebBatchOp.Update(storeRef, headerMutableFields)
+            } else {
+                ops += WebBatchOp.Set(
+                    storeRef,
+                    headerMutableFields + mapOf(
+                        "ownerId" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            activeOp = OperationType.WRITE
+            for (chunk in ops.chunked(MAX_BATCH_OPS)) {
+                val batch = db.batch()
+                activePath = chunk.firstOrNull()?.let { op ->
+                    when (op) {
+                        is WebBatchOp.Set -> op.ref.path
+                        is WebBatchOp.Update -> op.ref.path
+                        is WebBatchOp.Delete -> op.ref.path
+                    }
+                } ?: storeRef.path
+                for (op in chunk) {
+                    when (op) {
+                        is WebBatchOp.Set -> batch.set(op.ref, op.data)
+                        is WebBatchOp.Update -> batch.update(op.ref, op.data)
+                        is WebBatchOp.Delete -> batch.delete(op.ref)
+                    }
+                }
+                batch.commit().await()
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (auth.currentUser?.uid == expectedUid) {
+                handleFirestoreError(e, activeOp, activePath)
+            }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markWebOrderImported(expectedUid: String, orderId: String): Result<Unit> {
+        val path = "$COLLECTION_TIENDAS/$expectedUid/$SUB_PEDIDOS_WEB/$orderId"
+        return try {
+            val uid = requireUserId(expectedUid)
+            db.collection(COLLECTION_TIENDAS).document(uid)
+                .collection(SUB_PEDIDOS_WEB).document(orderId)
+                .update(
+                    mapOf(
+                        "estado" to ESTADO_IMPORTADO,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (auth.currentUser?.uid == expectedUid) {
+                handleFirestoreError(e, OperationType.UPDATE, path)
+            }
+            Result.failure(e)
+        }
+    }
+
+    private fun parsePendingOrder(doc: DocumentSnapshot): IncomingWebOrder? {
+        val estado = doc.getString("estado") ?: return null
+        if (estado != ESTADO_PENDIENTE) return null
+        val rawItems = doc.get("items") as? List<*> ?: return null
+        val parsedItems = rawItems.mapNotNull { entry ->
+            val map = entry as? Map<*, *> ?: return@mapNotNull null
+            val productoId = (map["productoId"] as? Number)?.toInt() ?: return@mapNotNull null
+            val nombre = (map["nombreProducto"] as? String)
+                ?.trim()
+                ?.take(200)
+                ?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val cantidad = (map["cantidad"] as? Number)?.toInt()?.coerceIn(1, 500)
+                ?: return@mapNotNull null
+            val precio = (map["precioUnitario"] as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0.0, 1_000_000_000.0)
+                ?: 0.0
+            WebOrderItemDto(
+                productoId = productoId,
+                nombreProducto = nombre,
+                cantidad = cantidad,
+                precioUnitario = precio
+            )
+        }
+        if (parsedItems.isEmpty()) return null
+
+        val createdAtMillis = doc.getTimestamp(
+            "createdAt",
+            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+        )?.toDate()?.time ?: System.currentTimeMillis()
+
+        return IncomingWebOrder(
+            id = doc.id,
+            storeId = doc.getString("storeId").orEmpty(),
+            clienteUid = doc.getString("clienteUid").orEmpty(),
+            clienteNombre = doc.getString("clienteNombre").orEmpty().trim().take(150),
+            clienteTelefono = doc.getString("clienteTelefono").orEmpty().trim().take(40),
+            notas = doc.getString("notas").orEmpty().trim().take(500),
+            items = parsedItems,
+            totalEstimado = (doc.get("totalEstimado") as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() }
+                ?.coerceAtLeast(0.0)
+                ?: 0.0,
+            estado = estado,
+            createdAtMillis = createdAtMillis
+        )
+    }
+
+    private fun sanitizeRequired(value: String, fallback: String, maxLen: Int): String =
+        value.trim().take(maxLen).ifEmpty { fallback.take(maxLen) }
+
+    private fun sanitizeOptional(value: String, maxLen: Int): String =
+        value.trim().take(maxLen)
+
+    private fun sanitizeNonNegDouble(value: Double): Double =
+        if (value.isFinite()) value.coerceIn(0.0, 1_000_000_000.0) else 0.0
+
+    companion object {
+        private const val COLLECTION_TIENDAS = "tiendas"
+        private const val SUB_CATALOGO = "catalogo"
+        private const val SUB_PEDIDOS_WEB = "pedidos_web"
+        private const val ESTADO_PENDIENTE = "pendiente"
+        private const val ESTADO_IMPORTADO = "importado"
+        private const val MAX_BATCH_OPS = 450
+        private const val DEFAULT_TALLER_NAME = "Taller de Corbatines y Tirantes"
+        private const val DEFAULT_CURRENCY = "$"
+    }
+}

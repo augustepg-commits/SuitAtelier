@@ -29,6 +29,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Checkroom
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.ReceiptLong
@@ -36,14 +38,17 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Checkroom
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -62,23 +67,41 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.auth.authStateFlow
+import com.example.auth.signOutGoogle
+import com.example.data.remote.CloudBackupRepository
+import com.example.data.remote.WebStoreRepository
+import com.example.data.repository.TallerRepository
 import com.example.ui.PedidosSubVista
 import com.example.ui.TallerDestination
 import com.example.ui.TallerViewModel
@@ -88,6 +111,7 @@ import com.example.ui.components.DialogoEditarPedido
 import com.example.ui.components.DialogoEditarProductoReceta
 import com.example.ui.components.DialogoNotasPedido
 import com.example.ui.components.DialogoReciboWhatsApp
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ConfiguracionScreen
 import com.example.ui.screens.EstadisticasScreen
 import com.example.ui.screens.InventarioScreen
@@ -99,7 +123,13 @@ import com.example.ui.theme.GiuliaTaupeBrand
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.TallerSastreTheme
+import com.example.util.formatearFecha
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+
+private const val DEFAULT_FIREBASE_PROJECT_ID = "gen-lang-client-0084565206"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,8 +137,113 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             TallerSastreTheme {
-                AppTallerCorbatinesYTirantes()
+                AppTallerRoot()
             }
+        }
+    }
+}
+
+@Composable
+private fun AppTallerRoot() {
+    val auth = remember { Firebase.auth }
+    val currentUser by remember(auth) { auth.authStateFlow() }
+        .collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val context = LocalContext.current
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val rootScope = rememberCoroutineScope()
+    val localRepoForPrefs = remember(context) { TallerRepository(context.applicationContext) }
+    var modoInvitado by remember { mutableStateOf(localRepoForPrefs.esModoInvitado()) }
+
+    LaunchedEffect(currentUser?.uid) {
+        if (currentUser != null && modoInvitado) {
+            localRepoForPrefs.guardarModoInvitado(false)
+            modoInvitado = false
+        }
+    }
+
+    val user = currentUser
+    when {
+        user != null -> {
+            key(user.uid) {
+                val uid = user.uid
+                val email = user.email
+                val viewModel: TallerViewModel = viewModel(
+                    key = uid,
+                    factory = viewModelFactory {
+                        initializer {
+                            val app = checkNotNull(this[APPLICATION_KEY])
+                            val databaseId = app.getString(R.string.firestore_database_id)
+                            val firestore = FirebaseFirestore.getInstance(databaseId)
+                            val projectId = runCatching { app.getString(R.string.project_id) }
+                                .getOrDefault(DEFAULT_FIREBASE_PROJECT_ID)
+                                .ifBlank { DEFAULT_FIREBASE_PROJECT_ID }
+                            TallerViewModel(
+                                appContext = app.applicationContext,
+                                repository = TallerRepository(app),
+                                cloudBackupRepository = CloudBackupRepository(firestore),
+                                webStoreRepository = WebStoreRepository(firestore),
+                                currentUserId = uid,
+                                userEmail = email,
+                                defaultWebBaseUrl = "https://$projectId.web.app"
+                            )
+                        }
+                    }
+                )
+                AppTallerCorbatinesYTirantes(
+                    viewModel = viewModel,
+                    onIniciarSesionGoogle = {},
+                    onCerrarSesion = {
+                        localRepoForPrefs.guardarModoInvitado(false)
+                        modoInvitado = false
+                        signOutGoogle(
+                            credentialManager = credentialManager,
+                            scope = rootScope,
+                            onBeforeSignOut = { viewModel.prepararCierreSesion() }
+                        )
+                    }
+                )
+            }
+        }
+        modoInvitado -> {
+            key("guest_local") {
+                val viewModel: TallerViewModel = viewModel(
+                    key = "guest_local",
+                    factory = viewModelFactory {
+                        initializer {
+                            val app = checkNotNull(this[APPLICATION_KEY])
+                            TallerViewModel(
+                                appContext = app.applicationContext,
+                                repository = TallerRepository(app),
+                                cloudBackupRepository = null,
+                                webStoreRepository = null,
+                                currentUserId = null,
+                                userEmail = null,
+                                defaultWebBaseUrl = ""
+                            )
+                        }
+                    }
+                )
+                AppTallerCorbatinesYTirantes(
+                    viewModel = viewModel,
+                    onIniciarSesionGoogle = {
+                        localRepoForPrefs.guardarModoInvitado(false)
+                        modoInvitado = false
+                    },
+                    onCerrarSesion = {}
+                )
+            }
+        }
+        else -> {
+            AuthScreen(
+                onAuthSuccess = {
+                    localRepoForPrefs.guardarModoInvitado(false)
+                    modoInvitado = false
+                },
+                onContinueAsGuest = {
+                    localRepoForPrefs.guardarModoInvitado(true)
+                    modoInvitado = true
+                }
+            )
         }
     }
 }
@@ -116,7 +251,9 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppTallerCorbatinesYTirantes(
-    viewModel: TallerViewModel = viewModel()
+    viewModel: TallerViewModel,
+    onIniciarSesionGoogle: () -> Unit,
+    onCerrarSesion: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -174,14 +311,25 @@ fun AppTallerCorbatinesYTirantes(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Menú del taller",
+                            text = when {
+                                uiState.cloudState.esModoInvitado -> stringResource(R.string.guest_drawer_subtitle)
+                                !uiState.cloudState.userEmail.isNullOrBlank() -> uiState.cloudState.userEmail.orEmpty()
+                                else -> "Menú del taller"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.9f)
+                            color = Color.White.copy(alpha = 0.9f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Spacer(Modifier.height(12.dp))
 
                 NavigationDrawerItem(
                     label = { Text("Pedidos") },
@@ -249,6 +397,38 @@ fun AppTallerCorbatinesYTirantes(
                         .padding(horizontal = 12.dp)
                         .testTag("drawer_settings_item")
                 )
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp, horizontal = 16.dp))
+
+                if (uiState.cloudState.esModoInvitado) {
+                    NavigationDrawerItem(
+                        label = { Text(stringResource(R.string.auth_sign_in_google)) },
+                        icon = { Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null) },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onIniciarSesionGoogle()
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .testTag("drawer_sign_in_item")
+                    )
+                } else {
+                    NavigationDrawerItem(
+                        label = { Text(stringResource(R.string.sign_out_label)) },
+                        icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            onCerrarSesion()
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp)
+                            .testTag("drawer_sign_out_item")
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                }
             }
         }
     ) {
@@ -329,6 +509,7 @@ fun AppTallerCorbatinesYTirantes(
                                         PedidosSubVista.MENU -> "Pedidos"
                                         PedidosSubVista.CREAR -> "Crear pedido"
                                         PedidosSubVista.PENDIENTES -> "Pedidos pendientes"
+                                        PedidosSubVista.PEDIDO_WEB -> "Pedido web"
                                     }
                                     else -> uiState.vistaActual.titulo
                                 }
@@ -482,10 +663,13 @@ fun AppTallerCorbatinesYTirantes(
                                 TallerDestination.PEDIDOS -> PedidosScreen(
                                     subVista = uiState.pedidosSubVista,
                                     onCambiarSubVista = viewModel::seleccionarSubVistaPedidos,
+                                    nombreTaller = uiState.nombreTaller,
                                     productos = uiState.productos,
                                     pedidosPendientes = uiState.pedidosPendientes,
                                     todosLosItems = uiState.todosLosItems,
                                     moneda = uiState.simboloMoneda,
+                                    esModoInvitado = uiState.cloudState.esModoInvitado,
+                                    webStoreState = uiState.webStoreState,
                                     onCrearPedido = viewModel::crearPedido,
                                     onCambiarEstado = viewModel::cambiarEstadoPedido,
                                     onMarcarPagoNoRecibido = viewModel::marcarPagoNoRecibido,
@@ -493,7 +677,14 @@ fun AppTallerCorbatinesYTirantes(
                                     onVerDetalle = viewModel::abrirDetallePedido,
                                     onEditarPedido = viewModel::abrirEditarPedido,
                                     onAbrirNotas = viewModel::abrirNotasPedido,
-                                    onEnviarWhatsApp = viewModel::abrirWhatsAppPedido
+                                    onEnviarWhatsApp = viewModel::abrirWhatsAppPedido,
+                                    onToggleCatalogoWeb = viewModel::toggleCatalogoWeb,
+                                    onPublicarCatalogoAhora = viewModel::publicarCatalogoWebAhora,
+                                    onBuscarPedidosWebAhora = viewModel::buscarPedidosWebAhora,
+                                    onActualizarDominioWeb = viewModel::actualizarDominioWebBase,
+                                    onIniciarSesionGoogle = onIniciarSesionGoogle,
+                                    onMensajeInfo = viewModel::reportarMensajeInfo,
+                                    onErrorLocal = viewModel::reportarErrorMensaje
                                 )
 
                                 TallerDestination.PRODUCTOS -> ProductosScreen(
@@ -534,8 +725,15 @@ fun AppTallerCorbatinesYTirantes(
                                     cantidadPedidosPendientes = uiState.pedidosPendientes.size,
                                     cantidadVentasConcretadas = uiState.ventasConcretadas.size,
                                     ocupado = uiState.ocupadoRespaldo,
+                                    cloudState = uiState.cloudState,
                                     respaldoPendienteConfirmar = uiState.respaldoPendienteConfirmar,
+                                    esRespaldoPendienteDeNube = uiState.esRespaldoPendienteDeNube,
                                     sugerirNombreArchivo = viewModel::sugerirNombreArchivoRespaldo,
+                                    onToggleRespaldoAutomatico = viewModel::toggleRespaldoAutomatico,
+                                    onRespaldarEnNubeAhora = viewModel::respaldarEnNubeAhora,
+                                    onSolicitarRestaurarDesdeNube = viewModel::solicitarRestaurarDesdeNube,
+                                    onIniciarSesionGoogle = onIniciarSesionGoogle,
+                                    onCerrarSesion = onCerrarSesion,
                                     onExportarAUri = viewModel::exportarRespaldoAUri,
                                     onCompartirArchivo = viewModel::prepararCompartirRespaldo,
                                     onCargarDesdeUri = viewModel::cargarRespaldoDesdeUri,
@@ -654,6 +852,70 @@ fun AppTallerCorbatinesYTirantes(
             },
             onEliminar = {
                 viewModel.eliminarProductoConReceta(editProductoTarget)
+            }
+        )
+    }
+
+    val respaldoInicialNube = uiState.cloudState.respaldoNubeInicialDisponible
+    if (respaldoInicialNube != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.CloudDownload,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(
+                    text = "Respaldo encontrado en Google",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Encontramos un respaldo guardado en tu cuenta para:",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = respaldoInicialNube.config.nombreTaller,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Última actualización: ${formatearFecha(respaldoInicialNube.fechaExportacionMillis)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text("• Materiales: ${respaldoInicialNube.materiales.size}")
+                    Text("• Productos y recetas: ${respaldoInicialNube.productos.size}")
+                    Text("• Pedidos totales: ${respaldoInicialNube.pedidos.size}")
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text(
+                        text = "¿Deseas restaurar ese respaldo en este teléfono o conservar los datos actuales?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = viewModel::confirmarRestaurarNubeInicial,
+                    modifier = Modifier.testTag("confirm_initial_cloud_restore_button")
+                ) {
+                    Text("Restaurar respaldo")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = viewModel::mantenerDatosLocalesYSubir,
+                    modifier = Modifier.testTag("keep_local_data_button")
+                ) {
+                    Text("Mantener este teléfono")
+                }
             }
         )
     }

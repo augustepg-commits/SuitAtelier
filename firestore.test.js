@@ -1,0 +1,490 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_uid_123";
+const BOB_UID = "bob_uid_456";
+
+const [emulatorHost, emulatorPortStr] = (
+  process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
+).split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+const pastDate = (offsetMs = 5000) => new Date(Date.now() - offsetMs);
+const futureDate = () => new Date(Date.now() + 60000);
+
+function validUserMeta(uid, ts = pastDate(10000)) {
+  return {
+    userId: uid,
+    nombreTaller: "Giulia Modisteria",
+    simboloMoneda: "$",
+    materialesCount: 3,
+    productosCount: 2,
+    pedidosCount: 1,
+    email: "alice@example.com",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validMaterial(localId = 1, ts = pastDate(10000)) {
+  return {
+    localId,
+    nombre: "Tela satinada",
+    unidad: "m",
+    costoUnitario: 4.5,
+    cantidadDisponible: 10,
+    imagenPath: "",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validProducto(localId = 1, ts = pastDate(10000)) {
+  return {
+    localId,
+    nombre: "Corbatín Clásico",
+    genero: "Caballero",
+    precioVenta: 12.0,
+    imagenPath: "",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validReceta(localId = 1, ts = pastDate(10000)) {
+  return {
+    localId,
+    productoId: 1,
+    materialId: 1,
+    cantidadUsada: 0.25,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validPedido(localId = 1, ts = pastDate(10000), includeConcretado = false) {
+  const doc = {
+    localId,
+    numeroPedido: 101,
+    clienteNombre: "María Pérez",
+    clienteTelefono: "+573001112233",
+    notas: "Empacar para regalo",
+    pedidoListo: includeConcretado,
+    pagoRecibido: includeConcretado,
+    montoAbonado: includeConcretado ? 24 : 10,
+    concretado: includeConcretado,
+    totalVenta: 24,
+    totalCostoMateriales: 8.5,
+    gananciaNeta: 15.5,
+    fechaCreacionMillis: Date.now() - 3600000,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+  if (includeConcretado) {
+    doc.fechaConcretadoMillis = Date.now() - 1000;
+  }
+  return doc;
+}
+
+function validPedidoItem(localId = 1, ts = pastDate(10000)) {
+  return {
+    localId,
+    pedidoId: 1,
+    productoId: 1,
+    nombreProducto: "Corbatín Clásico",
+    cantidad: 2,
+    precioUnitario: 12,
+    costoMaterialUnitario: 4.25,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated users cannot read, list, or write any backup path", async () => {
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauth.collection("users").get());
+  await assertFails(unauth.doc(`users/${ALICE_UID}`).get());
+  await assertFails(unauth.doc(`users/${ALICE_UID}`).set(validUserMeta(ALICE_UID)));
+  await assertFails(unauth.collection(`users/${ALICE_UID}/materiales`).get());
+  await assertFails(
+    unauth.doc(`users/${ALICE_UID}/materiales/mat_1`).set(validMaterial(1))
+  );
+  await assertFails(unauth.doc("other_collection/doc_1").get());
+});
+
+test("Users cannot list /users root collection", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(alice.collection("users").get());
+});
+
+test("Owner can create, update, get, and delete own user backup metadata", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const ref = alice.doc(`users/${ALICE_UID}`);
+  const created = pastDate(10000);
+
+  await assertSucceeds(ref.set(validUserMeta(ALICE_UID, created)));
+  await assertSucceeds(ref.get());
+
+  // Partial update preserving userId & createdAt
+  await assertSucceeds(
+    ref.update({
+      nombreTaller: "Giulia Atelier",
+      materialesCount: 4,
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Reject mutating userId or createdAt
+  await assertFails(ref.update({ userId: BOB_UID, updatedAt: pastDate(500) }));
+  await assertFails(ref.update({ createdAt: pastDate(500), updatedAt: pastDate(500) }));
+
+  // Reject extra ghost field on update
+  await assertFails(ref.update({ role: "admin", updatedAt: pastDate(500) }));
+
+  // Reject future updatedAt
+  await assertFails(ref.update({ materialesCount: 5, updatedAt: futureDate() }));
+
+  await assertSucceeds(ref.delete());
+});
+
+test("User backup metadata allows omitting optional email and rejects spoofing/extra id", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const metaNoEmail = validUserMeta(ALICE_UID);
+  delete metaNoEmail.email;
+  await assertSucceeds(alice.doc(`users/${ALICE_UID}`).set(metaNoEmail));
+
+  await testEnv.clearFirestore();
+
+  // Spoofed userId inside body
+  await assertFails(alice.doc(`users/${ALICE_UID}`).set(validUserMeta(BOB_UID)));
+
+  // Extra @DocumentId 'id' key forbidden
+  await assertFails(
+    alice.doc(`users/${ALICE_UID}`).set({
+      id: ALICE_UID,
+      ...validUserMeta(ALICE_UID),
+    })
+  );
+
+  // Oversized nombreTaller
+  await assertFails(
+    alice.doc(`users/${ALICE_UID}`).set({
+      ...validUserMeta(ALICE_UID),
+      nombreTaller: "A".repeat(151),
+    })
+  );
+});
+
+test("Owner can create, list, partial update, and delete all 5 backup subcollections", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = pastDate(10000);
+  const updated = pastDate(1000);
+
+  // Materiales
+  const matRef = alice.doc(`users/${ALICE_UID}/materiales/mat_1`);
+  await assertSucceeds(matRef.set(validMaterial(1, created)));
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/materiales`).get());
+  await assertSucceeds(
+    matRef.update({ cantidadDisponible: 8.5, updatedAt: updated })
+  );
+  await assertFails(matRef.update({ localId: 2, updatedAt: updated }));
+  await assertFails(matRef.update({ createdAt: updated, updatedAt: updated }));
+  await assertFails(matRef.update({ costoUnitario: -1, updatedAt: updated }));
+  await assertSucceeds(matRef.delete());
+
+  // Productos
+  const prodRef = alice.doc(`users/${ALICE_UID}/productos/prod_1`);
+  await assertSucceeds(prodRef.set(validProducto(1, created)));
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/productos`).get());
+  await assertSucceeds(prodRef.update({ precioVenta: 14.5, updatedAt: updated }));
+  await assertFails(prodRef.update({ nombre: "", updatedAt: updated }));
+  await assertSucceeds(prodRef.delete());
+
+  // Recetas
+  const recRef = alice.doc(`users/${ALICE_UID}/recetas/rec_1`);
+  await assertSucceeds(recRef.set(validReceta(1, created)));
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/recetas`).get());
+  await assertSucceeds(recRef.update({ cantidadUsada: 0.5, updatedAt: updated }));
+  await assertSucceeds(recRef.delete());
+
+  // Pedidos (without optional fechaConcretadoMillis)
+  const pedRef = alice.doc(`users/${ALICE_UID}/pedidos/ped_1`);
+  await assertSucceeds(pedRef.set(validPedido(1, created, false)));
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/pedidos`).get());
+  await assertSucceeds(
+    pedRef.update({
+      concretado: true,
+      pedidoListo: true,
+      pagoRecibido: true,
+      fechaConcretadoMillis: Date.now() - 500,
+      gananciaNeta: -2.0,
+      updatedAt: updated,
+    })
+  );
+  // Reject explicit null for optional fechaConcretadoMillis (Kotlin omits it / uses FieldValue.delete())
+  await assertFails(
+    pedRef.update({ fechaConcretadoMillis: null, updatedAt: pastDate(200) })
+  );
+  await assertSucceeds(pedRef.delete());
+
+  // Pedido with fechaConcretadoMillis on create
+  const ped2Ref = alice.doc(`users/${ALICE_UID}/pedidos/ped_2`);
+  await assertSucceeds(ped2Ref.set(validPedido(2, created, true)));
+
+  // Pedido items
+  const itemRef = alice.doc(`users/${ALICE_UID}/pedido_items/item_1`);
+  await assertSucceeds(itemRef.set(validPedidoItem(1, created)));
+  await assertSucceeds(alice.collection(`users/${ALICE_UID}/pedido_items`).get());
+  await assertSucceeds(itemRef.update({ cantidad: 3, updatedAt: updated }));
+  await assertFails(itemRef.update({ cantidad: 0, updatedAt: updated }));
+  await assertSucceeds(itemRef.delete());
+});
+
+test("Rejects invalid doc IDs, extra id keys, future timestamps, and oversized strings in subcollections", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertFails(
+    alice.doc(`users/${ALICE_UID}/materiales/bad id!`).set(validMaterial(1))
+  );
+  await assertFails(
+    alice.doc(`users/${ALICE_UID}/materiales/mat_2`).set({
+      id: "mat_2",
+      ...validMaterial(2),
+    })
+  );
+  await assertFails(
+    alice.doc(`users/${ALICE_UID}/materiales/mat_3`).set(validMaterial(3, futureDate()))
+  );
+  await assertFails(
+    alice.doc(`users/${ALICE_UID}/pedidos/ped_big`).set({
+      ...validPedido(10),
+      notas: "x".repeat(2001),
+    })
+  );
+});
+
+test("Cross-user isolation: Bob cannot read, list, create, update, or delete Alice's backup", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc(`users/${ALICE_UID}`).set(validUserMeta(ALICE_UID));
+    await db.doc(`users/${ALICE_UID}/materiales/mat_1`).set(validMaterial(1));
+    await db.doc(`users/${ALICE_UID}/pedidos/ped_1`).set(validPedido(1));
+  });
+
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(bob.doc(`users/${ALICE_UID}`).get());
+  await assertFails(bob.doc(`users/${ALICE_UID}`).update({ nombreTaller: "Hacked" }));
+  await assertFails(bob.doc(`users/${ALICE_UID}`).delete());
+  await assertFails(bob.collection(`users/${ALICE_UID}/materiales`).get());
+  await assertFails(bob.doc(`users/${ALICE_UID}/materiales/mat_1`).get());
+  await assertFails(
+    bob.doc(`users/${ALICE_UID}/materiales/mat_9`).set(validMaterial(9))
+  );
+  await assertFails(
+    bob.doc(`users/${ALICE_UID}/pedidos/ped_1`).update({ notas: "Hacked" })
+  );
+  await assertFails(bob.doc(`users/${ALICE_UID}/pedidos/ped_1`).delete());
+});
+
+// --- PUBLIC WEB STOREFRONT & INCOMING WEB ORDERS TESTS ---
+
+function validTienda(ownerId, activa = true, ts = pastDate(10000)) {
+  return {
+    ownerId,
+    nombreTaller: "Giulia Modisteria",
+    simboloMoneda: "$",
+    activa,
+    productosCount: 1,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validCatalogItem(localId = 1, disponible = true, ts = pastDate(10000)) {
+  return {
+    localId,
+    nombre: "Corbatín Clásico",
+    genero: "Caballero",
+    precioVenta: 12.0,
+    disponible,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validWebOrder(storeId, clienteUid, ts = pastDate(5000)) {
+  return {
+    storeId,
+    clienteUid,
+    clienteNombre: "Carlos Ruiz",
+    clienteTelefono: "+573009998877",
+    notas: "Color vino tinto",
+    items: [
+      {
+        productoId: 1,
+        nombreProducto: "Corbatín Clásico (Caballero)",
+        cantidad: 2,
+        precioUnitario: 12.0,
+      },
+    ],
+    totalEstimado: 24.0,
+    estado: "pendiente",
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+test("Storefront header & catalog: owner manages; public reads only active store and available items", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate(10000);
+
+  // Nobody can list all stores
+  await assertFails(unauth.collection("tiendas").get());
+  await assertFails(bob.collection("tiendas").get());
+  await assertFails(alice.collection("tiendas").get());
+
+  // Owner creates active store and rejects ghost fields
+  await assertFails(
+    alice.doc(`tiendas/${ALICE_UID}`).set({ ...validTienda(ALICE_UID), email: "leak@example.com" })
+  );
+  await assertSucceeds(alice.doc(`tiendas/${ALICE_UID}`).set(validTienda(ALICE_UID, true, created)));
+
+  // Owner adds 1 available and 1 hidden product; cannot leak recipe/cost keys
+  await assertFails(
+    alice.doc(`tiendas/${ALICE_UID}/catalogo/prod_bad`).set({
+      ...validCatalogItem(9),
+      costoMaterial: 3.5,
+    })
+  );
+  await assertSucceeds(
+    alice.doc(`tiendas/${ALICE_UID}/catalogo/prod_1`).set(validCatalogItem(1, true, created))
+  );
+  await assertSucceeds(
+    alice.doc(`tiendas/${ALICE_UID}/catalogo/prod_2`).set(validCatalogItem(2, false, created))
+  );
+
+  // Public can read active store header and query disponible == true
+  await assertSucceeds(unauth.doc(`tiendas/${ALICE_UID}`).get());
+  await assertSucceeds(
+    unauth.collection(`tiendas/${ALICE_UID}/catalogo`).where("disponible", "==", true).get()
+  );
+
+  // Public CANNOT run unfiltered catalog list or read hidden item
+  await assertFails(unauth.collection(`tiendas/${ALICE_UID}/catalogo`).get());
+  await assertFails(unauth.doc(`tiendas/${ALICE_UID}/catalogo/prod_2`).get());
+
+  // Owner CAN run unfiltered catalog list
+  await assertSucceeds(alice.collection(`tiendas/${ALICE_UID}/catalogo`).get());
+
+  // Non-owner cannot modify store or catalog
+  await assertFails(bob.doc(`tiendas/${ALICE_UID}`).update({ nombreTaller: "Fake", updatedAt: pastDate(1000) }));
+  await assertFails(bob.doc(`tiendas/${ALICE_UID}/catalogo/prod_1`).update({ precioVenta: 0.01, updatedAt: pastDate(1000) }));
+
+  // Pausing store blocks public header read while allowing owner read
+  await assertSucceeds(
+    alice.doc(`tiendas/${ALICE_UID}`).update({ activa: false, updatedAt: pastDate(1000) })
+  );
+  await assertFails(unauth.doc(`tiendas/${ALICE_UID}`).get());
+  await assertSucceeds(alice.doc(`tiendas/${ALICE_UID}`).get());
+});
+
+test("Incoming web orders: signed-in customer creates only on active store; PII isolated to owner", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  const unauth = testEnv.unauthenticatedContext().firestore();
+
+  // Order fails when store does not exist
+  await assertFails(
+    bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_1`).set(validWebOrder(ALICE_UID, BOB_UID))
+  );
+
+  // Seed active store
+  await alice.doc(`tiendas/${ALICE_UID}`).set(validTienda(ALICE_UID, true));
+
+  // Unauthenticated cannot create or read web orders
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_unauth`).set(validWebOrder(ALICE_UID, "anon"))
+  );
+  await assertFails(unauth.collection(`tiendas/${ALICE_UID}/pedidos_web`).get());
+
+  // Customer cannot spoof another clienteUid or skip 'pendiente' estado or submit empty items
+  await assertFails(
+    bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_spoof`).set(validWebOrder(ALICE_UID, ALICE_UID))
+  );
+  await assertFails(
+    bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_state`).set({
+      ...validWebOrder(ALICE_UID, BOB_UID),
+      estado: "importado",
+    })
+  );
+  await assertFails(
+    bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_empty`).set({
+      ...validWebOrder(ALICE_UID, BOB_UID),
+      items: [],
+    })
+  );
+
+  // Valid customer order succeeds
+  const orderRefBob = bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_ok_1`);
+  await assertSucceeds(orderRefBob.set(validWebOrder(ALICE_UID, BOB_UID)));
+
+  // Customer CANNOT read, list, update, or delete orders (PII protection)
+  await assertFails(orderRefBob.get());
+  await assertFails(bob.collection(`tiendas/${ALICE_UID}/pedidos_web`).get());
+  await assertFails(orderRefBob.update({ estado: "importado", updatedAt: pastDate(500) }));
+  await assertFails(orderRefBob.delete());
+
+  // Owner can list, read, and transition 'pendiente' -> 'importado'
+  const orderRefAlice = alice.doc(`tiendas/${ALICE_UID}/pedidos_web/web_ok_1`);
+  await assertSucceeds(alice.collection(`tiendas/${ALICE_UID}/pedidos_web`).get());
+  await assertSucceeds(orderRefAlice.get());
+  await assertFails(
+    orderRefAlice.update({ clienteNombre: "Tampered", updatedAt: pastDate(500) })
+  );
+  await assertSucceeds(
+    orderRefAlice.update({ estado: "importado", updatedAt: pastDate(500) })
+  );
+
+  // Terminal state lock: once 'importado', cannot mutate estado again
+  await assertFails(
+    orderRefAlice.update({ estado: "descartado", updatedAt: pastDate(200) })
+  );
+
+  // Inactive store rejects new customer orders
+  await alice.doc(`tiendas/${ALICE_UID}`).update({ activa: false, updatedAt: pastDate(200) });
+  await assertFails(
+    bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_closed`).set(validWebOrder(ALICE_UID, BOB_UID))
+  );
+});

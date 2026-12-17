@@ -1,8 +1,8 @@
 package com.example.ui
 
-import android.app.Application
+import android.content.Context
 import android.net.Uri
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.backup.TallerBackupPayload
 import com.example.data.local.MaterialEntity
@@ -10,6 +10,8 @@ import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
 import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
+import com.example.data.remote.CloudBackupRepository
+import com.example.data.remote.WebStoreRepository
 import com.example.data.repository.TallerConfig
 import com.example.data.repository.TallerRepository
 import com.example.util.copiarImagenProducto
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,13 +39,14 @@ enum class TallerDestination(val titulo: String) {
 enum class PedidosSubVista {
     MENU,
     CREAR,
-    PENDIENTES
+    PENDIENTES,
+    PEDIDO_WEB
 }
 
 private data class LocalUiControlState(
     val vistaActual: TallerDestination = TallerDestination.PEDIDOS,
     val pedidosSubVista: PedidosSubVista = PedidosSubVista.MENU,
-    val mensajeEstado: String = "Listo. Todo se guarda en el teléfono.",
+    val mensajeEstado: String = "Listo. Tus datos se respaldan en tu cuenta de Google.",
     val esErrorMensaje: Boolean = false,
     val materialAEditar: MaterialEntity? = null,
     val productoAEditar: ProductoEntity? = null,
@@ -52,6 +56,7 @@ private data class LocalUiControlState(
     val pedidoNotasTarget: PedidoEntity? = null,
     val pedidoWhatsAppTarget: PedidoEntity? = null,
     val respaldoPendienteConfirmar: TallerBackupPayload? = null,
+    val esRespaldoPendienteDeNube: Boolean = false,
     val ocupadoRespaldo: Boolean = false
 )
 
@@ -66,7 +71,7 @@ data class TallerUiState(
     val todosLosItems: List<PedidoItemEntity> = emptyList(),
     val vistaActual: TallerDestination = TallerDestination.PEDIDOS,
     val pedidosSubVista: PedidosSubVista = PedidosSubVista.MENU,
-    val mensajeEstado: String = "Listo. Todo se guarda en el teléfono.",
+    val mensajeEstado: String = "Listo. Tus datos se respaldan en tu cuenta de Google.",
     val esErrorMensaje: Boolean = false,
     val materialAEditar: MaterialEntity? = null,
     val productoAEditar: ProductoEntity? = null,
@@ -76,12 +81,32 @@ data class TallerUiState(
     val pedidoNotasTarget: PedidoEntity? = null,
     val pedidoWhatsAppTarget: PedidoEntity? = null,
     val respaldoPendienteConfirmar: TallerBackupPayload? = null,
-    val ocupadoRespaldo: Boolean = false
+    val esRespaldoPendienteDeNube: Boolean = false,
+    val ocupadoRespaldo: Boolean = false,
+    val cloudState: CloudBackupUiState = CloudBackupUiState(),
+    val webStoreState: WebStoreUiState = WebStoreUiState()
 )
 
-class TallerViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = TallerRepository(application)
-    private val controlState = MutableStateFlow(LocalUiControlState())
+class TallerViewModel(
+    private val appContext: Context,
+    private val repository: TallerRepository,
+    cloudBackupRepository: CloudBackupRepository?,
+    webStoreRepository: WebStoreRepository?,
+    currentUserId: String?,
+    userEmail: String?,
+    defaultWebBaseUrl: String
+) : ViewModel() {
+    val esModoInvitado: Boolean = cloudBackupRepository == null || currentUserId.isNullOrBlank()
+
+    private val controlState = MutableStateFlow(
+        LocalUiControlState(
+            mensajeEstado = if (esModoInvitado) {
+                "Modo invitado. Todo se guarda en este teléfono."
+            } else {
+                "Listo. Tus datos se respaldan en tu cuenta de Google."
+            }
+        )
+    )
 
     private val dataFlow1 = combine(
         repository.config,
@@ -100,11 +125,85 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
         DataSlice2(pendientes, concretadas, items)
     }
 
+    private val fingerprintFlow = combine(dataFlow1, dataFlow2) { d1, d2 ->
+        CloudBackupCoordinator.fingerprintDeDatos(
+            config = d1.config,
+            materiales = d1.materiales,
+            productos = d1.productos,
+            recetas = d1.recetas,
+            pedidos = d2.pedidosPendientes + d2.ventasConcretadas,
+            items = d2.todosLosItems
+        )
+    }
+
+    private val cloudCoordinator: CloudBackupCoordinator? =
+        if (cloudBackupRepository != null && !currentUserId.isNullOrBlank()) {
+            CloudBackupCoordinator(
+                scope = viewModelScope,
+                repository = repository,
+                cloudRepository = cloudBackupRepository,
+                currentUserId = currentUserId,
+                userEmail = userEmail,
+                fingerprintFlow = fingerprintFlow,
+                onStatusMessage = { msg, esError ->
+                    controlState.update { it.copy(mensajeEstado = msg, esErrorMensaje = esError) }
+                },
+                onCloudPayloadForRestore = { payload ->
+                    controlState.update {
+                        it.copy(
+                            respaldoPendienteConfirmar = payload,
+                            esRespaldoPendienteDeNube = true,
+                            esErrorMensaje = false
+                        )
+                    }
+                }
+            )
+        } else {
+            null
+        }
+
+    private val catalogFingerprintFlow = dataFlow1.map { d1 ->
+        WebStoreCoordinator.fingerprintDeCatalogo(
+            config = d1.config,
+            productos = d1.productos
+        )
+    }
+
+    private val cloudStateFlow: StateFlow<CloudBackupUiState> =
+        cloudCoordinator?.state ?: MutableStateFlow(
+            CloudBackupUiState(
+                esModoInvitado = true,
+                respaldoAutomaticoActivo = false
+            )
+        )
+
+    private val webStoreCoordinator: WebStoreCoordinator? =
+        if (webStoreRepository != null && !currentUserId.isNullOrBlank()) {
+            WebStoreCoordinator(
+                scope = viewModelScope,
+                repository = repository,
+                webStoreRepository = webStoreRepository,
+                currentUserId = currentUserId,
+                defaultWebBaseUrl = defaultWebBaseUrl,
+                catalogFingerprintFlow = catalogFingerprintFlow,
+                onStatusMessage = { msg, esError ->
+                    controlState.update { it.copy(mensajeEstado = msg, esErrorMensaje = esError) }
+                }
+            )
+        } else {
+            null
+        }
+
+    private val webStoreStateFlow: StateFlow<WebStoreUiState> =
+        webStoreCoordinator?.state ?: MutableStateFlow(WebStoreUiState())
+
     val uiState: StateFlow<TallerUiState> = combine(
         dataFlow1,
         dataFlow2,
-        controlState
-    ) { d1, d2, ctrl ->
+        controlState,
+        cloudStateFlow,
+        webStoreStateFlow
+    ) { d1, d2, ctrl, cloud, webStore ->
         TallerUiState(
             nombreTaller = d1.config.nombreTaller,
             simboloMoneda = d1.config.simboloMoneda,
@@ -126,18 +225,92 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
             pedidoNotasTarget = ctrl.pedidoNotasTarget,
             pedidoWhatsAppTarget = ctrl.pedidoWhatsAppTarget,
             respaldoPendienteConfirmar = ctrl.respaldoPendienteConfirmar,
-            ocupadoRespaldo = ctrl.ocupadoRespaldo
+            esRespaldoPendienteDeNube = ctrl.esRespaldoPendienteDeNube,
+            ocupadoRespaldo = ctrl.ocupadoRespaldo,
+            cloudState = cloud,
+            webStoreState = webStore
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = TallerUiState()
+        initialValue = TallerUiState(
+            mensajeEstado = if (esModoInvitado) {
+                "Modo invitado. Todo se guarda en este teléfono."
+            } else {
+                "Listo. Tus datos se respaldan en tu cuenta de Google."
+            },
+            cloudState = if (esModoInvitado) {
+                CloudBackupUiState(
+                    esModoInvitado = true,
+                    respaldoAutomaticoActivo = false
+                )
+            } else {
+                CloudBackupUiState(
+                    esModoInvitado = false,
+                    userEmail = userEmail,
+                    respaldoAutomaticoActivo = repository.esRespaldoAutomaticoActivo()
+                )
+            },
+            webStoreState = webStoreStateFlow.value
+        )
     )
 
     init {
-        viewModelScope.launch {
-            repository.inicializarSiVacio()
+        if (cloudCoordinator != null) {
+            cloudCoordinator.iniciar()
+        } else {
+            viewModelScope.launch {
+                repository.inicializarSiVacio()
+            }
         }
+        webStoreCoordinator?.iniciar()
+    }
+
+    fun toggleRespaldoAutomatico(activo: Boolean) {
+        cloudCoordinator?.toggleRespaldoAutomatico(activo)
+    }
+
+    fun respaldarEnNubeAhora() {
+        cloudCoordinator?.respaldarAhora()
+    }
+
+    fun solicitarRestaurarDesdeNube() {
+        cloudCoordinator?.solicitarRestaurarDesdeNube()
+    }
+
+    fun confirmarRestaurarNubeInicial() {
+        cloudCoordinator?.confirmarRestaurarNubeInicial()
+    }
+
+    fun mantenerDatosLocalesYSubir() {
+        cloudCoordinator?.mantenerDatosLocalesYSubir()
+    }
+
+    fun toggleCatalogoWeb(activo: Boolean) {
+        webStoreCoordinator?.toggleCatalogoWeb(activo)
+    }
+
+    fun publicarCatalogoWebAhora() {
+        webStoreCoordinator?.publicarCatalogoAhora()
+    }
+
+    fun buscarPedidosWebAhora() {
+        webStoreCoordinator?.buscarPedidosWebAhora()
+    }
+
+    fun actualizarDominioWebBase(nuevoDominio: String) {
+        webStoreCoordinator?.actualizarDominioBase(nuevoDominio)
+    }
+
+    fun prepararCierreSesion() {
+        webStoreCoordinator?.detener()
+        cloudCoordinator?.detener()
+    }
+
+    override fun onCleared() {
+        webStoreCoordinator?.detener()
+        cloudCoordinator?.detener()
+        super.onCleared()
     }
 
     fun seleccionarVista(destino: TallerDestination) {
@@ -166,7 +339,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             val imagenPath = if (imagenUri != null) {
-                copiarImagenProducto(getApplication(), imagenUri) ?: ""
+                copiarImagenProducto(appContext, imagenUri) ?: ""
             } else {
                 ""
             }
@@ -204,7 +377,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
                     ""
                 }
                 nuevaImagenUri != null -> {
-                    val copiada = copiarImagenProducto(getApplication(), nuevaImagenUri)
+                    val copiada = copiarImagenProducto(appContext, nuevaImagenUri)
                     if (copiada != null) {
                         if (original.imagenPath != copiada) {
                             eliminarArchivoImagenSiExiste(original.imagenPath)
@@ -262,7 +435,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             val imagenPath = if (imagenUri != null) {
-                copiarImagenProducto(getApplication(), imagenUri) ?: ""
+                copiarImagenProducto(appContext, imagenUri) ?: ""
             } else {
                 ""
             }
@@ -311,7 +484,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
                     ""
                 }
                 nuevaImagenUri != null -> {
-                    val copiada = copiarImagenProducto(getApplication(), nuevaImagenUri)
+                    val copiada = copiarImagenProducto(appContext, nuevaImagenUri)
                     if (copiada != null) {
                         if (original.imagenPath != copiada) {
                             eliminarArchivoImagenSiExiste(original.imagenPath)
@@ -623,6 +796,7 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
                     it.copy(
                         ocupadoRespaldo = false,
                         respaldoPendienteConfirmar = payload,
+                        esRespaldoPendienteDeNube = false,
                         esErrorMensaje = false
                     )
                 }
@@ -639,20 +813,31 @@ class TallerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cancelarConfirmacionRespaldo() {
-        controlState.update { it.copy(respaldoPendienteConfirmar = null) }
+        controlState.update {
+            it.copy(
+                respaldoPendienteConfirmar = null,
+                esRespaldoPendienteDeNube = false
+            )
+        }
     }
 
     fun confirmarRestaurarRespaldo() {
-        val payload = controlState.value.respaldoPendienteConfirmar ?: return
+        val estadoActual = controlState.value
+        val payload = estadoActual.respaldoPendienteConfirmar ?: return
+        val esDeNube = estadoActual.esRespaldoPendienteDeNube
         viewModelScope.launch {
             controlState.update {
                 it.copy(
                     ocupadoRespaldo = true,
-                    respaldoPendienteConfirmar = null
+                    respaldoPendienteConfirmar = null,
+                    esRespaldoPendienteDeNube = false
                 )
             }
             val res = repository.restaurarRespaldo(payload)
             res.onSuccess {
+                if (esDeNube) {
+                    cloudCoordinator?.marcarRestauracionDesdeNube(payload)
+                }
                 controlState.update {
                     it.copy(
                         ocupadoRespaldo = false,

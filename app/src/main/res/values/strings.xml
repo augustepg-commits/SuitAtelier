@@ -1,3 +1,51 @@
 <resources>
     <string name="app_name">Taller Sastre</string>
+
+    <string name="auth_logo_description">Logo Giulia Modisteria</string>
+    <string name="auth_title">Tu taller siempre respaldado</string>
+    <string name="auth_subtitle">Inicia sesión con tu cuenta de Google para guardar automáticamente tu inventario, productos y pedidos en la nube.</string>
+    <string name="auth_benefit_auto_backup">Respaldo automático al realizar cada cambio</string>
+    <string name="auth_benefit_private">Tus datos son privados y solo se vinculan a tu cuenta</string>
+    <string name="auth_benefit_restore">Recupera tu taller fácilmente si cambias de celular</string>
+    <string name="auth_sign_in_google">Iniciar sesión con Google</string>
+    <string name="auth_checking_session">Verificando sesión…</string>
+    <string name="auth_signing_in">Iniciando sesión…</string>
+    <string name="auth_photos_local_note">Las fotos de materiales y productos se mantienen guardadas de forma local en tu teléfono.</string>
+    <string name="auth_continue_guest">Continuar como invitado</string>
+    <string name="auth_guest_note">Sin cuenta de Google (los datos se guardan solo en este teléfono).</string>
+    <string name="guest_drawer_subtitle">Modo invitado (solo local)</string>
+    <string name="sign_out_label">Cerrar sesión</string>
+
+    <string name="web_orders_title">Pedido web</string>
+    <string name="web_orders_card_subtitle_active">Comparte tu enlace y recibe pedidos</string>
+    <string name="web_orders_card_subtitle_inactive">Activa tu catálogo para clientes</string>
+    <string name="web_orders_card_subtitle_guest">Inicia sesión con Google para activar</string>
+    <string name="web_orders_status_active">Activo</string>
+    <string name="web_orders_status_inactive">Inactivo</string>
+    <string name="web_orders_status_requires_account">Requiere cuenta</string>
+    <string name="web_orders_back_to_menu">Volver al menú</string>
+    <string name="web_orders_guest_title">Pedidos desde tu propia web</string>
+    <string name="web_orders_guest_body">Para publicar tu catálogo y recibir pedidos web directamente en Pedidos pendientes, inicia sesión con tu cuenta de Google.</string>
+    <string name="web_orders_guest_privacy">Tus recetas, costos y márgenes de ganancia siempre se mantienen privados en tu taller.</string>
+    <string name="web_orders_header_title">Catálogo y pedidos web</string>
+    <string name="web_orders_toggle_label">Publicar catálogo web</string>
+    <string name="web_orders_toggle_subtitle_on">Visible para tus clientes con el enlace</string>
+    <string name="web_orders_toggle_subtitle_off">Pausado, no acepta nuevos pedidos</string>
+    <string name="web_orders_link_label">Enlace para tus clientes</string>
+    <string name="web_orders_copy_link">Copiar enlace</string>
+    <string name="web_orders_copied_feedback">Enlace copiado al portapapeles.</string>
+    <string name="web_orders_share_link">Compartir</string>
+    <string name="web_orders_sync_catalog">Actualizar catálogo</string>
+    <string name="web_orders_syncing">Sincronizando…</string>
+    <string name="web_orders_check_orders">Buscar pedidos nuevos</string>
+    <string name="web_orders_checking">Buscando…</string>
+    <string name="web_orders_edit_domain">Editar dominio</string>
+    <string name="web_orders_domain_label">Dominio base (https://…)</string>
+    <string name="web_orders_save_domain">Guardar</string>
+    <string name="web_orders_cancel">Cancelar</string>
+    <string name="web_orders_privacy_note">Solo se muestra el nombre, la categoría y el precio de venta de cada producto. Tus recetas, costos y márgenes nunca se publican. Al enviar, el cliente confirma con Google para evitar spam.</string>
+    <string name="web_orders_hosting_note">Nota de publicación: cuando publiques tu página en GitHub Pages (o Firebase Hosting), pega tu enlace con «Editar dominio» y asegúrate de autorizar tu dominio en Firebase Authentication.</string>
+    <string name="web_orders_preview_title">Vista previa para clientes</string>
+    <string name="web_orders_preview_subtitle">Así verá cada producto quien abra tu enlace:</string>
+    <string name="web_orders_preview_empty">Aún no tienes productos registrados. Agrega productos en la pestaña Productos para publicarlos.</string>
 </resources>

@@ -1,0 +1,69 @@
+name: Publicar tienda web en GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'web/**'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar tienda web
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_WEB_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_WEB_APP_ID }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_WEB_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_WEB_PROJECT_ID }}
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp -r web/. _site/
+          touch _site/.nojekyll
+          if [ -n "$FIREBASE_API_KEY" ] && [ -n "$FIREBASE_APP_ID" ]; then
+            node -e '
+              const fs = require("fs");
+              const cfg = {
+                apiKey: (process.env.FIREBASE_API_KEY || "").trim(),
+                authDomain: (process.env.FIREBASE_AUTH_DOMAIN || "gen-lang-client-0084565206.firebaseapp.com").trim(),
+                projectId: (process.env.FIREBASE_PROJECT_ID || "gen-lang-client-0084565206").trim(),
+                appId: (process.env.FIREBASE_APP_ID || "").trim()
+              };
+              fs.writeFileSync("_site/config.js", "window.FIREBASE_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");
+            '
+            echo "Configuracion web de Firebase generada desde los secretos de GitHub."
+          else
+            echo "::warning::Aun no agregaste FIREBASE_WEB_API_KEY y FIREBASE_WEB_APP_ID en GitHub Secrets. Se usara web/config.js tal como esta."
+          fi
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Subir archivo de la pagina
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Publicar en GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

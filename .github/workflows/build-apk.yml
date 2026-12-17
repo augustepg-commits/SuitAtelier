@@ -2,10 +2,16 @@ name: Generar APK Android
 
 on:
   push:
+    tags-ignore:
+      - '**'
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-apk:
@@ -21,6 +27,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Calcular nueva version
+        run: |
+          EPOCH_NOW=$(date -u +%s)
+          VERSION_CODE=$((EPOCH_NOW - 1700000000))
+          if [ "$VERSION_CODE" -lt 2 ]; then
+            VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
+          fi
+          BUILD_DATE=$(date -u +%Y%m%d)
+          VERSION_NAME="1.${BUILD_DATE}.${GITHUB_RUN_NUMBER}"
+          echo "APP_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "Version generada: ${VERSION_NAME} (versionCode=${VERSION_CODE})"
+
       - name: Aceptar licencias Android SDK
         run: |
           if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
@@ -31,8 +50,9 @@ jobs:
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
+              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
             else
+              echo "::warning::No se encontro debug.keystore.base64; se generara una firma temporal que no permitira actualizar sobre instalaciones previas."
               keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
@@ -48,7 +68,7 @@ jobs:
       - name: Subir APK como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: Giulia-Modisteria-APK
+          name: Giulia-Modisteria-v${{ env.APP_VERSION_NAME }}-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publicar APK en Releases
@@ -56,9 +76,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk Giulia-Modisteria.apk
-          if gh release view apk-actual > /dev/null 2>&1; then
-            gh release upload apk-actual Giulia-Modisteria.apk --clobber
+          TAG_NAME="v${APP_VERSION_NAME}"
+          APK_FILE="Giulia-Modisteria-v${APP_VERSION_NAME}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_FILE"
+          NOTES="Version ${APP_VERSION_NAME} (codigo ${APP_VERSION_CODE})."
+          if gh release view "$TAG_NAME" > /dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$APK_FILE" --clobber
+            gh release edit "$TAG_NAME" --title "Giulia Modisteria v${APP_VERSION_NAME}" --notes "$NOTES" --latest
           else
-            gh release create apk-actual Giulia-Modisteria.apk --title "Giulia Modisteria APK" --notes "Instalador APK generado automaticamente."
+            gh release create "$TAG_NAME" "$APK_FILE" --title "Giulia Modisteria v${APP_VERSION_NAME}" --notes "$NOTES" --latest --target "${GITHUB_SHA}"
           fi

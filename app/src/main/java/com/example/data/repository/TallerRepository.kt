@@ -12,6 +12,7 @@ import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.data.local.TallerDao
 import com.example.data.local.TallerDatabase
+import com.example.data.local.WebOrderLineInput
 import com.example.data.local.cargarDatosInicialesSiEstaVacio
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -115,12 +116,25 @@ class TallerRepository(context: Context) {
         dao.eliminarProductoConReceta(productoId)
     }
 
+    suspend fun obtenerProductosAhora(): List<ProductoEntity> {
+        return dao.obtenerProductosAhora()
+    }
+
     suspend fun crearPedido(
         clienteNombre: String,
         clienteTelefono: String,
         itemsSeleccionados: List<Pair<ProductoEntity, Int>>
     ): Result<PedidoEntity> {
         return dao.crearPedidoConItems(clienteNombre, clienteTelefono, itemsSeleccionados)
+    }
+
+    suspend fun crearPedidoDesdeWeb(
+        clienteNombre: String,
+        clienteTelefono: String,
+        notasCliente: String,
+        itemsWeb: List<WebOrderLineInput>
+    ): Result<PedidoEntity> {
+        return dao.crearPedidoDesdeWeb(clienteNombre, clienteTelefono, notasCliente, itemsWeb)
     }
 
     suspend fun editarPedidoPendiente(
@@ -256,8 +270,72 @@ class TallerRepository(context: Context) {
         return "respaldo_taller_$fecha.json"
     }
 
+    fun esRespaldoAutomaticoActivo(): Boolean =
+        prefs.getBoolean(KEY_AUTO_BACKUP_ENABLED, true)
+
+    fun guardarRespaldoAutomaticoActivo(activo: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_BACKUP_ENABLED, activo).apply()
+    }
+
+    fun obtenerUltimoUidVinculado(): String? =
+        prefs.getString(KEY_LAST_LINKED_UID, null)
+
+    fun guardarUltimoUidVinculado(uid: String) {
+        prefs.edit().putString(KEY_LAST_LINKED_UID, uid).apply()
+    }
+
+    fun esModoInvitado(): Boolean =
+        prefs.getBoolean(KEY_GUEST_MODE, false)
+
+    fun guardarModoInvitado(activo: Boolean) {
+        prefs.edit().putBoolean(KEY_GUEST_MODE, activo).apply()
+    }
+
+    fun esCatalogoWebActivo(): Boolean =
+        prefs.getBoolean(KEY_WEB_CATALOG_ENABLED, false)
+
+    fun guardarCatalogoWebActivo(activo: Boolean) {
+        prefs.edit().putBoolean(KEY_WEB_CATALOG_ENABLED, activo).apply()
+    }
+
+    fun obtenerDominioWebBase(defaultUrl: String): String {
+        val guardado = prefs.getString(KEY_WEB_BASE_URL, null)?.trim()?.trimEnd('/')
+        return if (!guardado.isNullOrBlank()) guardado else defaultUrl.trim().trimEnd('/')
+    }
+
+    fun guardarDominioWebBase(url: String) {
+        prefs.edit().putString(KEY_WEB_BASE_URL, url.trim().trimEnd('/')).apply()
+    }
+
+    fun obtenerPedidosWebImportadosIds(): Set<String> {
+        val raw = prefs.getString(KEY_IMPORTED_WEB_ORDER_IDS, "").orEmpty()
+        if (raw.isBlank()) return emptySet()
+        return raw.split(',').filterTo(LinkedHashSet()) { it.isNotBlank() }
+    }
+
+    fun marcarPedidoWebImportadoLocal(orderId: String) {
+        val limpio = orderId.trim()
+        if (limpio.isEmpty()) return
+        val actual = obtenerPedidosWebImportadosIds().toMutableList()
+        actual.remove(limpio)
+        actual.add(limpio)
+        val recortado = if (actual.size > MAX_IMPORTED_WEB_IDS) {
+            actual.takeLast(MAX_IMPORTED_WEB_IDS)
+        } else {
+            actual
+        }
+        prefs.edit().putString(KEY_IMPORTED_WEB_ORDER_IDS, recortado.joinToString(",")).apply()
+    }
+
     companion object {
         private const val DEFAULT_TALLER_NAME = "Taller de Corbatines y Tirantes"
         private const val DEFAULT_CURRENCY = "$"
+        private const val KEY_AUTO_BACKUP_ENABLED = "cloud_auto_backup_enabled"
+        private const val KEY_LAST_LINKED_UID = "cloud_last_linked_uid"
+        private const val KEY_GUEST_MODE = "guest_mode_enabled"
+        private const val KEY_WEB_CATALOG_ENABLED = "web_catalog_enabled"
+        private const val KEY_WEB_BASE_URL = "web_store_base_url"
+        private const val KEY_IMPORTED_WEB_ORDER_IDS = "imported_web_order_ids"
+        private const val MAX_IMPORTED_WEB_IDS = 500
     }
 }

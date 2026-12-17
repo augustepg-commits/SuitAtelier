@@ -1,0 +1,554 @@
+{
+  "entities": {
+    "UserBackup": {
+      "title": "UserBackup",
+      "description": "Workshop configuration and automatic cloud backup metadata for an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID matching the document ID."
+        },
+        "nombreTaller": {
+          "type": "string",
+          "description": "Display name of the user's sewing workshop."
+        },
+        "simboloMoneda": {
+          "type": "string",
+          "description": "Currency symbol displayed across prices and totals."
+        },
+        "materialesCount": {
+          "type": "integer",
+          "description": "Total number of backed up materials."
+        },
+        "productosCount": {
+          "type": "integer",
+          "description": "Total number of backed up products."
+        },
+        "pedidosCount": {
+          "type": "integer",
+          "description": "Total number of backed up orders."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional Google account email associated with the backup."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the backup profile was created. Clients must submit FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest completed backup. Clients must submit FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "nombreTaller",
+        "simboloMoneda",
+        "materialesCount",
+        "productosCount",
+        "pedidosCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MaterialBackup": {
+      "title": "MaterialBackup",
+      "description": "Backed up workshop inventory material record.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "type": "integer",
+          "description": "Local Room primary key for restoring foreign key references."
+        },
+        "nombre": {
+          "type": "string",
+          "description": "Material name."
+        },
+        "unidad": {
+          "type": "string",
+          "description": "Measurement unit such as m or ud."
+        },
+        "costoUnitario": {
+          "type": "number",
+          "description": "Unit cost of the material."
+        },
+        "cantidadDisponible": {
+          "type": "number",
+          "description": "Available quantity in inventory."
+        },
+        "imagenPath": {
+          "type": "string",
+          "description": "Optional on-device image path reference (image bytes are not stored in Firestore)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "localId",
+        "nombre",
+        "unidad",
+        "costoUnitario",
+        "cantidadDisponible",
+        "imagenPath",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductoBackup": {
+      "title": "ProductoBackup",
+      "description": "Backed up workshop product catalog record.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "type": "integer",
+          "description": "Local Room primary key for restoring recipes and orders."
+        },
+        "nombre": {
+          "type": "string",
+          "description": "Product name."
+        },
+        "genero": {
+          "type": "string",
+          "description": "Product category or gender label."
+        },
+        "precioVenta": {
+          "type": "number",
+          "description": "Sale price per unit."
+        },
+        "imagenPath": {
+          "type": "string",
+          "description": "Optional on-device image path reference (image bytes are not stored in Firestore)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "localId",
+        "nombre",
+        "genero",
+        "precioVenta",
+        "imagenPath",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecetaBackup": {
+      "title": "RecetaBackup",
+      "description": "Backed up material-to-product recipe entry.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "type": "integer",
+          "description": "Local Room primary key."
+        },
+        "productoId": {
+          "type": "integer",
+          "description": "Referenced product localId."
+        },
+        "materialId": {
+          "type": "integer",
+          "description": "Referenced material localId."
+        },
+        "cantidadUsada": {
+          "type": "number",
+          "description": "Quantity of material consumed per product unit."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "localId",
+        "productoId",
+        "materialId",
+        "cantidadUsada",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PedidoBackup": {
+      "title": "PedidoBackup",
+      "description": "Backed up pending order or completed sale record.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "type": "integer",
+          "description": "Local Room primary key."
+        },
+        "numeroPedido": {
+          "type": "integer",
+          "description": "Human-readable sequential order number."
+        },
+        "clienteNombre": {
+          "type": "string",
+          "description": "Customer full name."
+        },
+        "clienteTelefono": {
+          "type": "string",
+          "description": "Customer phone number."
+        },
+        "notas": {
+          "type": "string",
+          "description": "Optional order notes."
+        },
+        "pedidoListo": {
+          "type": "boolean",
+          "description": "Whether the order items are finished."
+        },
+        "pagoRecibido": {
+          "type": "boolean",
+          "description": "Whether full payment has been received."
+        },
+        "montoAbonado": {
+          "type": "number",
+          "description": "Partial payment amount received so far."
+        },
+        "concretado": {
+          "type": "boolean",
+          "description": "Whether the order has been moved to completed sales."
+        },
+        "totalVenta": {
+          "type": "number",
+          "description": "Total order sale amount."
+        },
+        "totalCostoMateriales": {
+          "type": "number",
+          "description": "Total material cost for the order."
+        },
+        "gananciaNeta": {
+          "type": "number",
+          "description": "Net profit calculated as totalVenta minus totalCostoMateriales."
+        },
+        "fechaCreacionMillis": {
+          "type": "integer",
+          "description": "Original local order creation epoch milliseconds."
+        },
+        "fechaConcretadoMillis": {
+          "type": "integer",
+          "description": "Optional epoch milliseconds when the order was completed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "localId",
+        "numeroPedido",
+        "clienteNombre",
+        "clienteTelefono",
+        "notas",
+        "pedidoListo",
+        "pagoRecibido",
+        "montoAbonado",
+        "concretado",
+        "totalVenta",
+        "totalCostoMateriales",
+        "gananciaNeta",
+        "fechaCreacionMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PedidoItemBackup": {
+      "title": "PedidoItemBackup",
+      "description": "Backed up line item belonging to an order.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "type": "integer",
+          "description": "Local Room primary key."
+        },
+        "pedidoId": {
+          "type": "integer",
+          "description": "Referenced parent order localId."
+        },
+        "productoId": {
+          "type": "integer",
+          "description": "Referenced product localId."
+        },
+        "nombreProducto": {
+          "type": "string",
+          "description": "Snapshot of the product name at order time."
+        },
+        "cantidad": {
+          "type": "integer",
+          "description": "Quantity ordered."
+        },
+        "precioUnitario": {
+          "type": "number",
+          "description": "Unit sale price at order time."
+        },
+        "costoMaterialUnitario": {
+          "type": "number",
+          "description": "Unit material cost at order time."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "localId",
+        "pedidoId",
+        "productoId",
+        "nombreProducto",
+        "cantidad",
+        "precioUnitario",
+        "costoMaterialUnitario",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TiendaPublica": {
+      "title": "TiendaPublica",
+      "description": "Public storefront header exposed to customers via the owner's shared link. Contains no PII, recipes, costs, or profit margins.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the workshop owner matching storeId."
+        },
+        "nombreTaller": {
+          "type": "string",
+          "description": "Public workshop display name."
+        },
+        "simboloMoneda": {
+          "type": "string",
+          "description": "Currency symbol displayed next to prices."
+        },
+        "activa": {
+          "type": "boolean",
+          "description": "Whether the storefront is currently open for web orders."
+        },
+        "productosCount": {
+          "type": "integer",
+          "description": "Number of published catalog products."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "ownerId",
+        "nombreTaller",
+        "simboloMoneda",
+        "activa",
+        "productosCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProductoCatalogo": {
+      "title": "ProductoCatalogo",
+      "description": "Publicly visible product listing without recipes, material costs, or profit margins.",
+      "type": "object",
+      "properties": {
+        "localId": {
+          "type": "integer",
+          "description": "Owner's local Room product primary key."
+        },
+        "nombre": {
+          "type": "string",
+          "description": "Public product name."
+        },
+        "genero": {
+          "type": "string",
+          "description": "Public product category or gender label."
+        },
+        "precioVenta": {
+          "type": "number",
+          "description": "Public unit sale price."
+        },
+        "disponible": {
+          "type": "boolean",
+          "description": "Whether the item is currently visible to customers."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "localId",
+        "nombre",
+        "genero",
+        "precioVenta",
+        "disponible",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PedidoWeb": {
+      "title": "PedidoWeb",
+      "description": "Customer order submitted from the web storefront. Readable and manageable only by the workshop owner.",
+      "type": "object",
+      "properties": {
+        "storeId": {
+          "type": "string",
+          "description": "Target workshop storeId (owner UID)."
+        },
+        "clienteUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who submitted the order."
+        },
+        "clienteNombre": {
+          "type": "string",
+          "description": "Customer full name."
+        },
+        "clienteTelefono": {
+          "type": "string",
+          "description": "Customer phone number."
+        },
+        "notas": {
+          "type": "string",
+          "description": "Optional notes entered by the customer."
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1-30) of requested product objects containing productoId, nombreProducto, cantidad, and precioUnitario."
+        },
+        "totalEstimado": {
+          "type": "number",
+          "description": "Client-estimated order total; owner recalculates authoritative prices and costs locally."
+        },
+        "estado": {
+          "type": "string",
+          "enum": ["pendiente", "importado", "descartado"],
+          "description": "Order ingestion status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on update via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "storeId",
+        "clienteUid",
+        "clienteNombre",
+        "clienteTelefono",
+        "notas",
+        "items",
+        "totalEstimado",
+        "estado",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserBackup"
+      },
+      "description": "Private workshop settings and backup metadata owned exclusively by userId."
+    },
+    "/users/{userId}/materiales/{materialId}": {
+      "schema": {
+        "$ref": "#/entities/MaterialBackup"
+      },
+      "description": "User-scoped inventory material backups."
+    },
+    "/users/{userId}/productos/{productoId}": {
+      "schema": {
+        "$ref": "#/entities/ProductoBackup"
+      },
+      "description": "User-scoped product catalog backups."
+    },
+    "/users/{userId}/recetas/{recetaId}": {
+      "schema": {
+        "$ref": "#/entities/RecetaBackup"
+      },
+      "description": "User-scoped product recipe backups."
+    },
+    "/users/{userId}/pedidos/{pedidoId}": {
+      "schema": {
+        "$ref": "#/entities/PedidoBackup"
+      },
+      "description": "User-scoped pending order and completed sale backups."
+    },
+    "/users/{userId}/pedido_items/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/PedidoItemBackup"
+      },
+      "description": "User-scoped order line item backups."
+    },
+    "/tiendas/{storeId}": {
+      "schema": {
+        "$ref": "#/entities/TiendaPublica"
+      },
+      "description": "Public storefront header keyed by owner UID. Readable when activa is true; writable only by owner."
+    },
+    "/tiendas/{storeId}/catalogo/{productoId}": {
+      "schema": {
+        "$ref": "#/entities/ProductoCatalogo"
+      },
+      "description": "Public catalog items visible to customers when disponible is true. Excludes recipes, costs, and margins."
+    },
+    "/tiendas/{storeId}/pedidos_web/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/PedidoWeb"
+      },
+      "description": "Incoming customer web orders. Created by signed-in customers when store is active; readable and updatable only by owner."
+    }
+  }
+}
