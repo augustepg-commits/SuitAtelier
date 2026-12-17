@@ -72,6 +72,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -97,7 +98,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.auth.authStateFlow
 import com.example.auth.signOutGoogle
 import com.example.data.remote.CloudBackupRepository
 import com.example.data.remote.WebStoreRepository
@@ -126,9 +126,9 @@ import com.example.ui.theme.TallerSastreTheme
 import com.example.util.formatearFecha
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private const val DEFAULT_FIREBASE_PROJECT_ID = "gen-lang-client-0646800745"
@@ -153,9 +153,16 @@ private fun AppTallerRoot() {
             runCatching { FirebaseApp.initializeApp(context) != null }.getOrDefault(false)
         if (firebaseReady) Firebase.auth else null
     }
-    val currentUser by remember(auth) {
-        auth?.authStateFlow() ?: flowOf(null)
-    }.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
+    var currentUser by remember(auth) { mutableStateOf(auth?.currentUser) }
+    DisposableEffect(auth) {
+        val firebaseAuth = auth ?: return@DisposableEffect onDispose {}
+        currentUser = firebaseAuth.currentUser
+        val listener = FirebaseAuth.AuthStateListener { updatedAuth ->
+            currentUser = updatedAuth.currentUser
+        }
+        firebaseAuth.addAuthStateListener(listener)
+        onDispose { firebaseAuth.removeAuthStateListener(listener) }
+    }
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val rootScope = rememberCoroutineScope()
     val localRepoForPrefs = remember(context) { TallerRepository(context.applicationContext) }
@@ -243,6 +250,7 @@ private fun AppTallerRoot() {
         else -> {
             AuthScreen(
                 onAuthSuccess = {
+                    currentUser = auth?.currentUser
                     localRepoForPrefs.guardarModoInvitado(false)
                     modoInvitado = false
                 },

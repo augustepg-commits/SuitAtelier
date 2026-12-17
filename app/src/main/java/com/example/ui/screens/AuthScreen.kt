@@ -218,8 +218,13 @@ fun AuthScreen(
                                         isSigningIn = false
                                         errorMessage = msg
                                     },
-                                    onAuthCancelled = {
+                                    onAuthCancelled = { detail ->
                                         isSigningIn = false
+                                        errorMessage = if (detail != null) {
+                                            "Google canceló el inicio de sesión ($detail). Si el APK se firmó con otra clave (p. ej. Release o GitHub), registra su SHA-1 en Firebase."
+                                        } else {
+                                            "No se completó el inicio de sesión con Google. Intenta nuevamente."
+                                        }
                                     }
                                 )
                             },

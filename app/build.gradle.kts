@@ -17,9 +17,9 @@ android {
     minSdk = 24
     targetSdk = 36
     val appVersionCode = providers.environmentVariable("APP_VERSION_CODE")
-      .orNull?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+      .orNull?.toIntOrNull()?.coerceAtLeast(1) ?: 2
     val appVersionName = providers.environmentVariable("APP_VERSION_NAME")
-      .orNull?.takeIf { it.isNotBlank() } ?: "1.0"
+      .orNull?.takeIf { it.isNotBlank() } ?: "1.0.1"
     versionCode = appVersionCode
     versionName = appVersionName
 

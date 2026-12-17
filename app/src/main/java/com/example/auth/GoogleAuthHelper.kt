@@ -96,7 +96,7 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (String?) -> Unit = {}
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("No se pudo abrir el inicio de sesión de Google en esta pantalla.")
@@ -137,12 +137,19 @@ fun onGoogleSignInClicked(
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthCancelled(e.message?.takeIf { it.isNotBlank() })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError("No se pudo iniciar sesión con Google. Revisa tu conexión e intenta de nuevo.")
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() }
+            onAuthError(
+                if (detail != null) {
+                    "No se pudo iniciar sesión con Google: $detail"
+                } else {
+                    "No se pudo iniciar sesión con Google. Revisa tu conexión e intenta de nuevo."
+                }
+            )
         }
     }
 }
