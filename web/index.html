@@ -507,7 +507,7 @@
       where
     } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
-    const DATABASE_ID = "ai-studio-android-suiteate-5b516be2-38ca-4fd9-8e2e-ecd1d416c902";
+    const DATABASE_ID = "ai-studio-android-suitatel-4dc78ee3-12fc-4914-9180-b8bb6cbeac56";
     const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
     const state = {
@@ -765,8 +765,8 @@
         const projectId = String(injected.projectId || "").trim();
         const authDomain = String(injected.authDomain || "").trim();
         const appId = String(injected.appId || "").trim();
-        if (apiKey && projectId && authDomain && appId) {
-          return { apiKey, projectId, authDomain, appId };
+        if (apiKey && projectId && authDomain) {
+          return appId ? { apiKey, projectId, authDomain, appId } : { apiKey, projectId, authDomain };
         }
       }
       try {
@@ -816,7 +816,14 @@
 
       try {
         const storeSnap = await getDoc(doc(db, "tiendas", storeId));
-        if (!storeSnap.exists() || storeSnap.data().activa !== true) {
+        if (!storeSnap.exists()) {
+          showMessage(
+            "Catálogo no disponible",
+            "Este taller aún no ha publicado su catálogo web. Activa «Publicar catálogo web» desde la app y toca «Actualizar catálogo»."
+          );
+          return;
+        }
+        if (storeSnap.data().activa !== true) {
           showMessage(
             "Catálogo no disponible",
             "En este momento este taller no está recibiendo pedidos en línea."

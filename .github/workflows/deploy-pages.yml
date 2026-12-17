@@ -45,8 +45,8 @@ jobs:
               const fs = require("fs");
               const cfg = {
                 apiKey: (process.env.FIREBASE_API_KEY || "").trim(),
-                authDomain: (process.env.FIREBASE_AUTH_DOMAIN || "gen-lang-client-0084565206.firebaseapp.com").trim(),
-                projectId: (process.env.FIREBASE_PROJECT_ID || "gen-lang-client-0084565206").trim(),
+                authDomain: (process.env.FIREBASE_AUTH_DOMAIN || "gen-lang-client-0646800745.firebaseapp.com").trim(),
+                projectId: (process.env.FIREBASE_PROJECT_ID || "gen-lang-client-0646800745").trim(),
                 appId: (process.env.FIREBASE_APP_ID || "").trim()
               };
               fs.writeFileSync("_site/config.js", "window.FIREBASE_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");

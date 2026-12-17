@@ -1,10 +1,10 @@
 // Configuración pública de tu aplicación web de Firebase.
-// Si publicas con GitHub Pages, el flujo automático rellena este archivo
-// usando los secretos FIREBASE_WEB_API_KEY y FIREBASE_WEB_APP_ID de GitHub.
-// También puedes pegar los valores aquí manualmente si alojas la carpeta web en otro servicio.
+// Si publicas con GitHub Pages, el flujo automático usa los secretos
+// FIREBASE_WEB_API_KEY y FIREBASE_WEB_APP_ID de GitHub si están configurados,
+// o toma estos valores predeterminados del proyecto Firebase de la app.
 window.FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "gen-lang-client-0084565206.firebaseapp.com",
-  projectId: "gen-lang-client-0084565206",
+  apiKey: "AIzaSyD3qDzhkijVG_vkSaAUhcPtIaQ-qnmKr4M",
+  authDomain: "gen-lang-client-0646800745.firebaseapp.com",
+  projectId: "gen-lang-client-0646800745",
   appId: ""
 };
