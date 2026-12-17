@@ -65,10 +65,12 @@ import com.example.data.local.ProductoEntity
 import com.example.ui.PedidosSubVista
 import com.example.ui.WebStoreUiState
 import com.example.ui.components.PedidoPendienteCard
+import com.example.ui.components.PhoneCountryCodeField
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.StatusReadyGreen
 import com.example.ui.theme.StatusReadyGreenContainer
+import com.example.util.CountryCallingCodes
 import com.example.util.ProductoMiniatura
 import com.example.util.formatearNumero
 
@@ -425,6 +427,7 @@ private fun CrearPedidoContent(
     onVolverAMenu: () -> Unit
 ) {
     var clienteNombre by remember { mutableStateOf("") }
+    var paisTelefono by remember { mutableStateOf(CountryCallingCodes.defaultCountry) }
     var clienteTelefono by remember { mutableStateOf("") }
     val cantidadesCarrito = remember(productos.size) { mutableStateMapOf<Int, Int>() }
     var avisoPedido by remember { mutableStateOf<String?>(null) }
@@ -489,16 +492,11 @@ private fun CrearPedidoContent(
                     .testTag("order_client_name_input")
             )
 
-            OutlinedTextField(
-                value = clienteTelefono,
-                onValueChange = { clienteTelefono = it },
-                label = { Text("Número de teléfono") },
-                leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("order_client_phone_input")
+            PhoneCountryCodeField(
+                selectedCountry = paisTelefono,
+                onSelectCountry = { paisTelefono = it },
+                phoneNumber = clienteTelefono,
+                onPhoneNumberChange = { clienteTelefono = it }
             )
 
             Text(
@@ -615,9 +613,14 @@ private fun CrearPedidoContent(
                         avisoPedido = "Añade al menos 1 producto con el botón '+'."
                     } else {
                         avisoPedido = null
-                        onCrearPedido(clienteNombre, clienteTelefono, seleccion)
+                        val telefonoFinal = CountryCallingCodes.formatearTelefonoConCodigo(
+                            codigoPais = paisTelefono.code,
+                            telefonoInput = clienteTelefono
+                        )
+                        onCrearPedido(clienteNombre, telefonoFinal, seleccion)
                         clienteNombre = ""
                         clienteTelefono = ""
+                        paisTelefono = CountryCallingCodes.defaultCountry
                         cantidadesCarrito.clear()
                     }
                 },

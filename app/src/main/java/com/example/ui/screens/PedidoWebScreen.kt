@@ -71,6 +71,7 @@ import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.StatusReadyGreen
 import com.example.ui.theme.StatusReadyGreenContainer
+import com.example.util.ProductoMiniatura
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
 
@@ -122,7 +123,6 @@ fun PedidoWebScreen(
             PedidoWebInvitadoCard(onIniciarSesionGoogle = onIniciarSesionGoogle)
         } else {
             PedidoWebControlCard(
-                nombreTaller = nombreTaller,
                 webStoreState = webStoreState,
                 onToggleCatalogoWeb = onToggleCatalogoWeb,
                 onPublicarCatalogoAhora = onPublicarCatalogoAhora,
@@ -236,7 +236,6 @@ private fun PedidoWebInvitadoCard(
 
 @Composable
 private fun PedidoWebControlCard(
-    nombreTaller: String,
     webStoreState: WebStoreUiState,
     onToggleCatalogoWeb: (Boolean) -> Unit,
     onPublicarCatalogoAhora: () -> Unit,
@@ -249,7 +248,9 @@ private fun PedidoWebControlCard(
 ) {
     val context = LocalContext.current
     val copiedMessage = stringResource(R.string.web_orders_copied_feedback)
+    val shareSubject = stringResource(R.string.web_orders_share_subject)
     val enlaceParaCompartir = webStoreState.urlParaCompartir
+    val shareText = stringResource(R.string.web_orders_share_message, enlaceParaCompartir)
     val tieneEnlaceCorto = webStoreState.urlCorta.isNotBlank()
     var editandoDominio by rememberSaveable { mutableStateOf(false) }
     var borradorDominio by remember(webStoreState.dominioBase, editandoDominio) {
@@ -601,11 +602,8 @@ private fun PedidoWebControlCard(
                     onClick = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "Catálogo de $nombreTaller")
-                            putExtra(
-                                Intent.EXTRA_TEXT,
-                                "Hola, puedes ver los productos de $nombreTaller y hacer tu pedido aquí:\n$enlaceParaCompartir"
-                            )
+                            putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+                            putExtra(Intent.EXTRA_TEXT, shareText)
                         }
                         runCatching {
                             context.startActivity(Intent.createChooser(shareIntent, "Compartir enlace"))
@@ -825,6 +823,12 @@ private fun PedidoWebVistaPreviaCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            ProductoMiniatura(
+                                imagenPath = prod.imagenPath,
+                                contentDescription = prod.nombre,
+                                size = 48.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = prod.nombre,

@@ -107,6 +107,7 @@
 
     .search-input,
     .field input,
+    .field select,
     .field textarea {
       width: 100%;
       padding: 12px 14px;
@@ -120,8 +121,61 @@
 
     .search-input:focus,
     .field input:focus,
+    .field select:focus,
     .field textarea:focus {
       outline: none;
+      border-color: var(--primary);
+    }
+
+    .phone-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .phone-row .phone-code-select {
+      width: auto;
+      min-width: 118px;
+      max-width: 158px;
+      flex-shrink: 0;
+      padding: 12px 10px;
+      cursor: pointer;
+    }
+
+    .phone-row input {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .phone-chips {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 6px;
+      margin-top: 8px;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+    }
+
+    .phone-chip {
+      flex: 0 0 auto;
+      min-height: 36px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-low);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .phone-chip.active {
+      background: var(--primary);
+      color: #FEFDFB;
       border-color: var(--primary);
     }
 
@@ -156,6 +210,41 @@
     .product-card.selected {
       border-color: var(--primary);
       background: #FBF7F2;
+    }
+
+    .product-main {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .product-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      object-fit: cover;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .product-thumb-empty {
+      width: 72px;
+      height: 72px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface-low);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .product-info {
+      flex: 1;
+      min-width: 0;
     }
 
     .product-badge {
@@ -431,14 +520,27 @@
 
           <div class="field">
             <label for="client-phone">Número de teléfono / WhatsApp *</label>
-            <input
-              id="client-phone"
-              type="tel"
-              maxlength="40"
-              required
-              autocomplete="tel"
-              placeholder="Ej. +57 300 123 4567"
-            />
+            <div class="phone-row">
+              <select
+                id="client-phone-code"
+                class="phone-code-select"
+                aria-label="Código de país"
+              ></select>
+              <input
+                id="client-phone"
+                type="tel"
+                maxlength="40"
+                required
+                autocomplete="tel-national"
+                placeholder="414 123 4567"
+              />
+            </div>
+            <div
+              id="phone-code-chips"
+              class="phone-chips"
+              role="group"
+              aria-label="Códigos de país sugeridos"
+            ></div>
           </div>
 
           <div class="field">
@@ -525,7 +627,9 @@
       orderForm: document.getElementById("order-form"),
       formError: document.getElementById("form-error"),
       clientName: document.getElementById("client-name"),
+      clientPhoneCode: document.getElementById("client-phone-code"),
       clientPhone: document.getElementById("client-phone"),
+      phoneCodeChips: document.getElementById("phone-code-chips"),
       clientNotes: document.getElementById("client-notes"),
       submitOrderBtn: document.getElementById("submit-order-btn"),
       successView: document.getElementById("success-view"),
@@ -539,6 +643,275 @@
     };
 
     let db = null;
+
+    const SUGGESTED_COUNTRIES = [
+      { iso: "VE", flag: "🇻🇪", name: "Venezuela", code: "+58" },
+      { iso: "CO", flag: "🇨🇴", name: "Colombia", code: "+57" },
+      { iso: "US", flag: "🇺🇸", name: "Estados Unidos", code: "+1" },
+      { iso: "MX", flag: "🇲🇽", name: "México", code: "+52" },
+      { iso: "ES", flag: "🇪🇸", name: "España", code: "+34" },
+      { iso: "PE", flag: "🇵🇪", name: "Perú", code: "+51" },
+      { iso: "CL", flag: "🇨🇱", name: "Chile", code: "+56" },
+      { iso: "EC", flag: "🇪🇨", name: "Ecuador", code: "+593" },
+      { iso: "AR", flag: "🇦🇷", name: "Argentina", code: "+54" },
+      { iso: "PA", flag: "🇵🇦", name: "Panamá", code: "+507" }
+    ];
+
+    const ALL_OTHER_COUNTRIES = [
+      { iso: "AF", flag: "🇦🇫", name: "Afganistán", code: "+93" },
+      { iso: "AL", flag: "🇦🇱", name: "Albania", code: "+355" },
+      { iso: "DE", flag: "🇩🇪", name: "Alemania", code: "+49" },
+      { iso: "AD", flag: "🇦🇩", name: "Andorra", code: "+376" },
+      { iso: "AO", flag: "🇦🇴", name: "Angola", code: "+244" },
+      { iso: "AG", flag: "🇦🇬", name: "Antigua y Barbuda", code: "+1268" },
+      { iso: "SA", flag: "🇸🇦", name: "Arabia Saudita", code: "+966" },
+      { iso: "DZ", flag: "🇩🇿", name: "Argelia", code: "+213" },
+      { iso: "AM", flag: "🇦🇲", name: "Armenia", code: "+374" },
+      { iso: "AW", flag: "🇦🇼", name: "Aruba", code: "+297" },
+      { iso: "AU", flag: "🇦🇺", name: "Australia", code: "+61" },
+      { iso: "AT", flag: "🇦🇹", name: "Austria", code: "+43" },
+      { iso: "AZ", flag: "🇦🇿", name: "Azerbaiyán", code: "+994" },
+      { iso: "BS", flag: "🇧🇸", name: "Bahamas", code: "+1242" },
+      { iso: "BD", flag: "🇧🇩", name: "Bangladés", code: "+880" },
+      { iso: "BB", flag: "🇧🇧", name: "Barbados", code: "+1246" },
+      { iso: "BH", flag: "🇧🇭", name: "Baréin", code: "+973" },
+      { iso: "BE", flag: "🇧🇪", name: "Bélgica", code: "+32" },
+      { iso: "BZ", flag: "🇧🇿", name: "Belice", code: "+501" },
+      { iso: "BJ", flag: "🇧🇯", name: "Benín", code: "+229" },
+      { iso: "BY", flag: "🇧🇾", name: "Bielorrusia", code: "+375" },
+      { iso: "BO", flag: "🇧🇴", name: "Bolivia", code: "+591" },
+      { iso: "BA", flag: "🇧🇦", name: "Bosnia y Herzegovina", code: "+387" },
+      { iso: "BW", flag: "🇧🇼", name: "Botsuana", code: "+267" },
+      { iso: "BR", flag: "🇧🇷", name: "Brasil", code: "+55" },
+      { iso: "BN", flag: "🇧🇳", name: "Brunéi", code: "+673" },
+      { iso: "BG", flag: "🇧🇬", name: "Bulgaria", code: "+359" },
+      { iso: "BF", flag: "🇧🇫", name: "Burkina Faso", code: "+226" },
+      { iso: "BI", flag: "🇧🇮", name: "Burundi", code: "+257" },
+      { iso: "BT", flag: "🇧🇹", name: "Bután", code: "+975" },
+      { iso: "CV", flag: "🇨🇻", name: "Cabo Verde", code: "+238" },
+      { iso: "KH", flag: "🇰🇭", name: "Camboya", code: "+855" },
+      { iso: "CM", flag: "🇨🇲", name: "Camerún", code: "+237" },
+      { iso: "CA", flag: "🇨🇦", name: "Canadá", code: "+1" },
+      { iso: "QA", flag: "🇶🇦", name: "Catar", code: "+974" },
+      { iso: "TD", flag: "🇹🇩", name: "Chad", code: "+235" },
+      { iso: "CN", flag: "🇨🇳", name: "China", code: "+86" },
+      { iso: "CY", flag: "🇨🇾", name: "Chipre", code: "+357" },
+      { iso: "VA", flag: "🇻🇦", name: "Ciudad del Vaticano", code: "+379" },
+      { iso: "KM", flag: "🇰🇲", name: "Comoras", code: "+269" },
+      { iso: "CG", flag: "🇨🇬", name: "Congo", code: "+242" },
+      { iso: "CD", flag: "🇨🇩", name: "Congo (Rep. Dem.)", code: "+243" },
+      { iso: "KP", flag: "🇰🇵", name: "Corea del Norte", code: "+850" },
+      { iso: "KR", flag: "🇰🇷", name: "Corea del Sur", code: "+82" },
+      { iso: "CI", flag: "🇨🇮", name: "Costa de Marfil", code: "+225" },
+      { iso: "CR", flag: "🇨🇷", name: "Costa Rica", code: "+506" },
+      { iso: "HR", flag: "🇭🇷", name: "Croacia", code: "+385" },
+      { iso: "CU", flag: "🇨🇺", name: "Cuba", code: "+53" },
+      { iso: "CW", flag: "🇨🇼", name: "Curazao", code: "+599" },
+      { iso: "DK", flag: "🇩🇰", name: "Dinamarca", code: "+45" },
+      { iso: "DM", flag: "🇩🇲", name: "Dominica", code: "+1767" },
+      { iso: "EG", flag: "🇪🇬", name: "Egipto", code: "+20" },
+      { iso: "SV", flag: "🇸🇻", name: "El Salvador", code: "+503" },
+      { iso: "AE", flag: "🇦🇪", name: "Emiratos Árabes Unidos", code: "+971" },
+      { iso: "ER", flag: "🇪🇷", name: "Eritrea", code: "+291" },
+      { iso: "SK", flag: "🇸🇰", name: "Eslovaquia", code: "+421" },
+      { iso: "SI", flag: "🇸🇮", name: "Eslovenia", code: "+386" },
+      { iso: "EE", flag: "🇪🇪", name: "Estonia", code: "+372" },
+      { iso: "SZ", flag: "🇸🇿", name: "Esuatini", code: "+268" },
+      { iso: "ET", flag: "🇪🇹", name: "Etiopía", code: "+251" },
+      { iso: "PH", flag: "🇵🇭", name: "Filipinas", code: "+63" },
+      { iso: "FI", flag: "🇫🇮", name: "Finlandia", code: "+358" },
+      { iso: "FJ", flag: "🇫🇯", name: "Fiyi", code: "+679" },
+      { iso: "FR", flag: "🇫🇷", name: "Francia", code: "+33" },
+      { iso: "GA", flag: "🇬🇦", name: "Gabón", code: "+241" },
+      { iso: "GM", flag: "🇬🇲", name: "Gambia", code: "+220" },
+      { iso: "GE", flag: "🇬🇪", name: "Georgia", code: "+995" },
+      { iso: "GH", flag: "🇬🇭", name: "Ghana", code: "+233" },
+      { iso: "GI", flag: "🇬🇮", name: "Gibraltar", code: "+350" },
+      { iso: "GD", flag: "🇬🇩", name: "Granada", code: "+1473" },
+      { iso: "GR", flag: "🇬🇷", name: "Grecia", code: "+30" },
+      { iso: "GL", flag: "🇬🇱", name: "Groenlandia", code: "+299" },
+      { iso: "GT", flag: "🇬🇹", name: "Guatemala", code: "+502" },
+      { iso: "GN", flag: "🇬🇳", name: "Guinea", code: "+224" },
+      { iso: "GQ", flag: "🇬🇶", name: "Guinea Ecuatorial", code: "+240" },
+      { iso: "GW", flag: "🇬🇼", name: "Guinea-Bisáu", code: "+245" },
+      { iso: "GY", flag: "🇬🇾", name: "Guyana", code: "+592" },
+      { iso: "HT", flag: "🇭🇹", name: "Haití", code: "+509" },
+      { iso: "HN", flag: "🇭🇳", name: "Honduras", code: "+504" },
+      { iso: "HK", flag: "🇭🇰", name: "Hong Kong", code: "+852" },
+      { iso: "HU", flag: "🇭🇺", name: "Hungría", code: "+36" },
+      { iso: "IN", flag: "🇮🇳", name: "India", code: "+91" },
+      { iso: "ID", flag: "🇮🇩", name: "Indonesia", code: "+62" },
+      { iso: "IQ", flag: "🇮🇶", name: "Irak", code: "+964" },
+      { iso: "IR", flag: "🇮🇷", name: "Irán", code: "+98" },
+      { iso: "IE", flag: "🇮🇪", name: "Irlanda", code: "+353" },
+      { iso: "IS", flag: "🇮🇸", name: "Islandia", code: "+354" },
+      { iso: "IL", flag: "🇮🇱", name: "Israel", code: "+972" },
+      { iso: "IT", flag: "🇮🇹", name: "Italia", code: "+39" },
+      { iso: "JM", flag: "🇯🇲", name: "Jamaica", code: "+1876" },
+      { iso: "JP", flag: "🇯🇵", name: "Japón", code: "+81" },
+      { iso: "JO", flag: "🇯🇴", name: "Jordania", code: "+962" },
+      { iso: "KZ", flag: "🇰🇿", name: "Kazajistán", code: "+7" },
+      { iso: "KE", flag: "🇰🇪", name: "Kenia", code: "+254" },
+      { iso: "KG", flag: "🇰🇬", name: "Kirguistán", code: "+996" },
+      { iso: "KI", flag: "🇰🇮", name: "Kiribati", code: "+686" },
+      { iso: "XK", flag: "🇽🇰", name: "Kosovo", code: "+383" },
+      { iso: "KW", flag: "🇰🇼", name: "Kuwait", code: "+965" },
+      { iso: "LA", flag: "🇱🇦", name: "Laos", code: "+856" },
+      { iso: "LS", flag: "🇱🇸", name: "Lesoto", code: "+266" },
+      { iso: "LV", flag: "🇱🇻", name: "Letonia", code: "+371" },
+      { iso: "LB", flag: "🇱🇧", name: "Líbano", code: "+961" },
+      { iso: "LR", flag: "🇱🇷", name: "Liberia", code: "+231" },
+      { iso: "LY", flag: "🇱🇾", name: "Libia", code: "+218" },
+      { iso: "LI", flag: "🇱🇮", name: "Liechtenstein", code: "+423" },
+      { iso: "LT", flag: "🇱🇹", name: "Lituania", code: "+370" },
+      { iso: "LU", flag: "🇱🇺", name: "Luxemburgo", code: "+352" },
+      { iso: "MO", flag: "🇲🇴", name: "Macao", code: "+853" },
+      { iso: "MK", flag: "🇲🇰", name: "Macedonia del Norte", code: "+389" },
+      { iso: "MG", flag: "🇲🇬", name: "Madagascar", code: "+261" },
+      { iso: "MY", flag: "🇲🇾", name: "Malasia", code: "+60" },
+      { iso: "MW", flag: "🇲🇼", name: "Malaui", code: "+265" },
+      { iso: "MV", flag: "🇲🇻", name: "Maldivas", code: "+960" },
+      { iso: "ML", flag: "🇲🇱", name: "Malí", code: "+223" },
+      { iso: "MT", flag: "🇲🇹", name: "Malta", code: "+356" },
+      { iso: "MA", flag: "🇲🇦", name: "Marruecos", code: "+212" },
+      { iso: "MU", flag: "🇲🇺", name: "Mauricio", code: "+230" },
+      { iso: "MR", flag: "🇲🇷", name: "Mauritania", code: "+222" },
+      { iso: "FM", flag: "🇫🇲", name: "Micronesia", code: "+691" },
+      { iso: "MD", flag: "🇲🇩", name: "Moldavia", code: "+373" },
+      { iso: "MC", flag: "🇲🇨", name: "Mónaco", code: "+377" },
+      { iso: "MN", flag: "🇲🇳", name: "Mongolia", code: "+976" },
+      { iso: "ME", flag: "🇲🇪", name: "Montenegro", code: "+382" },
+      { iso: "MZ", flag: "🇲🇿", name: "Mozambique", code: "+258" },
+      { iso: "MM", flag: "🇲🇲", name: "Myanmar", code: "+95" },
+      { iso: "NA", flag: "🇳🇦", name: "Namibia", code: "+264" },
+      { iso: "NR", flag: "🇳🇷", name: "Nauru", code: "+674" },
+      { iso: "NP", flag: "🇳🇵", name: "Nepal", code: "+977" },
+      { iso: "NI", flag: "🇳🇮", name: "Nicaragua", code: "+505" },
+      { iso: "NE", flag: "🇳🇪", name: "Níger", code: "+227" },
+      { iso: "NG", flag: "🇳🇬", name: "Nigeria", code: "+234" },
+      { iso: "NO", flag: "🇳🇴", name: "Noruega", code: "+47" },
+      { iso: "NZ", flag: "🇳🇿", name: "Nueva Zelanda", code: "+64" },
+      { iso: "OM", flag: "🇴🇲", name: "Omán", code: "+968" },
+      { iso: "NL", flag: "🇳🇱", name: "Países Bajos", code: "+31" },
+      { iso: "PK", flag: "🇵🇰", name: "Pakistán", code: "+92" },
+      { iso: "PW", flag: "🇵🇼", name: "Palaos", code: "+680" },
+      { iso: "PS", flag: "🇵🇸", name: "Palestina", code: "+970" },
+      { iso: "PG", flag: "🇵🇬", name: "Papúa Nueva Guinea", code: "+675" },
+      { iso: "PY", flag: "🇵🇾", name: "Paraguay", code: "+595" },
+      { iso: "PL", flag: "🇵🇱", name: "Polonia", code: "+48" },
+      { iso: "PT", flag: "🇵🇹", name: "Portugal", code: "+351" },
+      { iso: "PR", flag: "🇵🇷", name: "Puerto Rico", code: "+1787" },
+      { iso: "GB", flag: "🇬🇧", name: "Reino Unido", code: "+44" },
+      { iso: "CF", flag: "🇨🇫", name: "República Centroafricana", code: "+236" },
+      { iso: "CZ", flag: "🇨🇿", name: "República Checa", code: "+420" },
+      { iso: "DO", flag: "🇩🇴", name: "República Dominicana", code: "+1809" },
+      { iso: "RW", flag: "🇷🇼", name: "Ruanda", code: "+250" },
+      { iso: "RO", flag: "🇷🇴", name: "Rumanía", code: "+40" },
+      { iso: "RU", flag: "🇷🇺", name: "Rusia", code: "+7" },
+      { iso: "WS", flag: "🇼🇸", name: "Samoa", code: "+685" },
+      { iso: "KN", flag: "🇰🇳", name: "San Cristóbal y Nieves", code: "+1869" },
+      { iso: "SM", flag: "🇸🇲", name: "San Marino", code: "+378" },
+      { iso: "VC", flag: "🇻🇨", name: "San Vicente y las Granadinas", code: "+1784" },
+      { iso: "LC", flag: "🇱🇨", name: "Santa Lucía", code: "+1758" },
+      { iso: "ST", flag: "🇸🇹", name: "Santo Tomé y Príncipe", code: "+239" },
+      { iso: "SN", flag: "🇸🇳", name: "Senegal", code: "+221" },
+      { iso: "RS", flag: "🇷🇸", name: "Serbia", code: "+381" },
+      { iso: "SC", flag: "🇸🇨", name: "Seychelles", code: "+248" },
+      { iso: "SL", flag: "🇸🇱", name: "Sierra Leona", code: "+232" },
+      { iso: "SG", flag: "🇸🇬", name: "Singapur", code: "+65" },
+      { iso: "SY", flag: "🇸🇾", name: "Siria", code: "+963" },
+      { iso: "SO", flag: "🇸🇴", name: "Somalia", code: "+252" },
+      { iso: "LK", flag: "🇱🇰", name: "Sri Lanka", code: "+94" },
+      { iso: "ZA", flag: "🇿🇦", name: "Sudáfrica", code: "+27" },
+      { iso: "SD", flag: "🇸🇩", name: "Sudán", code: "+249" },
+      { iso: "SS", flag: "🇸🇸", name: "Sudán del Sur", code: "+211" },
+      { iso: "SE", flag: "🇸🇪", name: "Suecia", code: "+46" },
+      { iso: "CH", flag: "🇨🇭", name: "Suiza", code: "+41" },
+      { iso: "SR", flag: "🇸🇷", name: "Surinam", code: "+597" },
+      { iso: "TH", flag: "🇹🇭", name: "Tailandia", code: "+66" },
+      { iso: "TW", flag: "🇹🇼", name: "Taiwán", code: "+886" },
+      { iso: "TZ", flag: "🇹🇿", name: "Tanzania", code: "+255" },
+      { iso: "TJ", flag: "🇹🇯", name: "Tayikistán", code: "+992" },
+      { iso: "TL", flag: "🇹🇱", name: "Timor Oriental", code: "+670" },
+      { iso: "TG", flag: "🇹🇬", name: "Togo", code: "+228" },
+      { iso: "TO", flag: "🇹🇴", name: "Tonga", code: "+676" },
+      { iso: "TT", flag: "🇹🇹", name: "Trinidad y Tobago", code: "+1868" },
+      { iso: "TN", flag: "🇹🇳", name: "Túnez", code: "+216" },
+      { iso: "TM", flag: "🇹🇲", name: "Turkmenistán", code: "+993" },
+      { iso: "TR", flag: "🇹🇷", name: "Turquía", code: "+90" },
+      { iso: "TV", flag: "🇹🇻", name: "Tuvalu", code: "+688" },
+      { iso: "UA", flag: "🇺🇦", name: "Ucrania", code: "+380" },
+      { iso: "UG", flag: "🇺🇬", name: "Uganda", code: "+256" },
+      { iso: "UY", flag: "🇺🇾", name: "Uruguay", code: "+598" },
+      { iso: "UZ", flag: "🇺🇿", name: "Uzbekistán", code: "+998" },
+      { iso: "VU", flag: "🇻🇺", name: "Vanuatu", code: "+678" },
+      { iso: "VN", flag: "🇻🇳", name: "Vietnam", code: "+84" },
+      { iso: "YE", flag: "🇾🇪", name: "Yemen", code: "+967" },
+      { iso: "DJ", flag: "🇩🇯", name: "Yibuti", code: "+253" },
+      { iso: "ZM", flag: "🇿🇲", name: "Zambia", code: "+260" },
+      { iso: "ZW", flag: "🇿🇼", name: "Zimbabue", code: "+263" }
+    ];
+
+    function syncPhoneCodeChips() {
+      const selectedVal = el.clientPhoneCode.value;
+      const buttons = el.phoneCodeChips.querySelectorAll("button[data-value]");
+      buttons.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.value === selectedVal);
+      });
+    }
+
+    function setupPhoneCountrySelector() {
+      const suggestedGroup = document.createElement("optgroup");
+      suggestedGroup.label = "Sugeridos";
+      for (const c of SUGGESTED_COUNTRIES) {
+        const opt = document.createElement("option");
+        opt.value = `${c.iso}|${c.code}`;
+        opt.textContent = `${c.flag} ${c.code} (${c.name})`;
+        suggestedGroup.appendChild(opt);
+      }
+
+      const allGroup = document.createElement("optgroup");
+      allGroup.label = "Todos los países";
+      for (const c of ALL_OTHER_COUNTRIES) {
+        const opt = document.createElement("option");
+        opt.value = `${c.iso}|${c.code}`;
+        opt.textContent = `${c.flag} ${c.code} — ${c.name}`;
+        allGroup.appendChild(opt);
+      }
+
+      el.clientPhoneCode.replaceChildren(suggestedGroup, allGroup);
+      el.clientPhoneCode.value = "VE|+58";
+
+      el.phoneCodeChips.replaceChildren();
+      for (const c of SUGGESTED_COUNTRIES) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "phone-chip";
+        btn.dataset.value = `${c.iso}|${c.code}`;
+        btn.textContent = `${c.flag} ${c.code}`;
+        btn.title = c.name;
+        btn.addEventListener("click", () => {
+          el.clientPhoneCode.value = btn.dataset.value;
+          syncPhoneCodeChips();
+          el.clientPhone.focus();
+        });
+        el.phoneCodeChips.appendChild(btn);
+      }
+
+      el.clientPhoneCode.addEventListener("change", syncPhoneCodeChips);
+      syncPhoneCodeChips();
+    }
+
+    function formatPhoneWithCountryCode(selectedValue, rawInput) {
+      const raw = rawInput.trim();
+      if (!raw) return "";
+      if (raw.startsWith("+")) return raw;
+      const code = (selectedValue.split("|")[1] || "+58").trim();
+      const localNum = code === "+58" && raw.startsWith("0") && raw.length > 1
+        ? (raw.replace(/^0+/, "") || raw)
+        : raw;
+      return `${code} ${localNum}`.trim();
+    }
 
     function formatMoney(value) {
       const num = Number.isFinite(value) ? value : 0;
@@ -633,7 +1006,27 @@
         const card = document.createElement("article");
         card.className = qty > 0 ? "product-card selected" : "product-card";
 
+        const main = document.createElement("div");
+        main.className = "product-main";
+
+        if (product.imagenDataUrl) {
+          const thumb = document.createElement("img");
+          thumb.className = "product-thumb";
+          thumb.src = product.imagenDataUrl;
+          thumb.alt = product.nombre;
+          thumb.loading = "lazy";
+          main.appendChild(thumb);
+        } else {
+          const emptyThumb = document.createElement("div");
+          emptyThumb.className = "product-thumb-empty";
+          emptyThumb.setAttribute("aria-hidden", "true");
+          emptyThumb.innerHTML =
+            '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12l3 5-4 2-1-2v13H8V8L7 10 3 8l3-5z"/></svg>';
+          main.appendChild(emptyThumb);
+        }
+
         const top = document.createElement("div");
+        top.className = "product-info";
         if (product.genero) {
           const badge = document.createElement("span");
           badge.className = "product-badge";
@@ -644,6 +1037,7 @@
         title.className = "product-name";
         title.textContent = product.nombre;
         top.appendChild(title);
+        main.appendChild(top);
 
         const footer = document.createElement("div");
         footer.className = "product-footer";
@@ -674,7 +1068,7 @@
 
         stepper.append(minusBtn, countSpan, plusBtn);
         footer.append(price, stepper);
-        card.append(top, footer);
+        card.append(main, footer);
         el.catalogGrid.appendChild(card);
       }
     }
@@ -804,14 +1198,18 @@
           where("disponible", "==", true)
         );
         const catalogSnap = await getDocs(catalogQuery);
+        const safeDataImgRegex = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
         state.products = catalogSnap.docs
           .map((d) => {
             const data = d.data();
+            const rawImg = typeof data.imagenDataUrl === "string" ? data.imagenDataUrl.trim() : "";
+            const imagenDataUrl = safeDataImgRegex.test(rawImg) ? rawImg : "";
             return {
               localId: Number(data.localId),
               nombre: String(data.nombre || "Producto"),
               genero: String(data.genero || ""),
               precioVenta: Number(data.precioVenta || 0),
+              imagenDataUrl,
             };
           })
           .filter((p) => Number.isInteger(p.localId) && p.localId > 0)
@@ -869,7 +1267,7 @@
       }
 
       const nombre = el.clientName.value.trim();
-      const telefono = el.clientPhone.value.trim();
+      const telefonoRaw = el.clientPhone.value.trim();
       const notas = el.clientNotes.value.trim();
 
       if (!nombre) {
@@ -877,11 +1275,12 @@
         el.clientName.focus();
         return;
       }
-      if (!telefono) {
+      if (!telefonoRaw) {
         setFormError("Por favor escribe tu número de teléfono.");
         el.clientPhone.focus();
         return;
       }
+      const telefono = formatPhoneWithCountryCode(el.clientPhoneCode.value, telefonoRaw);
 
       setFormError("");
       state.submitting = true;
@@ -936,6 +1335,7 @@
       }
     });
 
+    setupPhoneCountrySelector();
     init();
   </script>
 </body>

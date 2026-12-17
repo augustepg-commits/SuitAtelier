@@ -3,6 +3,7 @@ package com.example.data.remote
 import androidx.annotation.Keep
 import com.example.data.local.ProductoEntity
 import com.example.data.repository.TallerConfig
+import com.example.util.codificarMiniaturaWebBase64
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -187,11 +188,13 @@ class WebStoreRepository(
                 val docId = "prod_${prod.id}"
                 nextCatalogIds += docId
                 val ref = catalogCol.document(docId)
+                val imagenDataUrl = codificarMiniaturaWebBase64(prod.imagenPath)
                 val mutableFields = mapOf<String, Any>(
                     "nombre" to sanitizeRequired(prod.nombre, "Producto", 200),
                     "genero" to sanitizeOptional(prod.genero, 60),
                     "precioVenta" to sanitizeNonNegDouble(prod.precioVenta),
                     "disponible" to activa,
+                    "imagenDataUrl" to imagenDataUrl,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (docId in existingCatalogIds) {

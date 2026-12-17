@@ -411,6 +411,10 @@
           "type": "boolean",
           "description": "Whether the item is currently visible to customers."
         },
+        "imagenDataUrl": {
+          "type": "string",
+          "description": "Optional compressed JPEG/PNG/WebP data URI thumbnail for the public web catalog."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

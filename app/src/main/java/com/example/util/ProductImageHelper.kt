@@ -3,9 +3,12 @@ package com.example.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
 import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -165,6 +169,86 @@ fun eliminarArchivoImagenSiExiste(path: String) {
             file.delete()
         }
     }
+}
+
+private const val MAX_WEB_THUMBNAIL_BASE64_CHARS = 75_000
+
+suspend fun codificarMiniaturaWebBase64(imagenPath: String): String = withContext(Dispatchers.IO) {
+    if (imagenPath.isBlank()) return@withContext ""
+    runCatching {
+        val file = File(imagenPath)
+        if (!file.exists() || !file.isFile) return@runCatching ""
+
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(imagenPath, boundsOpts)
+        val rawMax = max(boundsOpts.outWidth, boundsOpts.outHeight)
+        if (rawMax <= 0) return@runCatching ""
+
+        var sampleSize = 1
+        while (rawMax / (sampleSize * 2) >= 240) {
+            sampleSize *= 2
+        }
+
+        val decoded = BitmapFactory.decodeFile(
+            imagenPath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+        ) ?: return@runCatching ""
+
+        fun encodeAt(source: Bitmap, maxDim: Int, quality: Int): String {
+            val longest = max(source.width, source.height).coerceAtLeast(1)
+            val scaled = if (longest > maxDim) {
+                val scale = maxDim.toFloat() / longest.toFloat()
+                Bitmap.createScaledBitmap(
+                    source,
+                    (source.width * scale).toInt().coerceAtLeast(1),
+                    (source.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                source
+            }
+            val whiteCanvasBmp = Bitmap.createBitmap(
+                scaled.width,
+                scaled.height,
+                Bitmap.Config.ARGB_8888
+            )
+            try {
+                Canvas(whiteCanvasBmp).apply {
+                    drawColor(AndroidColor.WHITE)
+                    drawBitmap(scaled, 0f, 0f, null)
+                }
+                val baos = ByteArrayOutputStream()
+                whiteCanvasBmp.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                return Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+            } finally {
+                if (scaled !== source && !scaled.isRecycled) {
+                    scaled.recycle()
+                }
+                if (!whiteCanvasBmp.isRecycled) {
+                    whiteCanvasBmp.recycle()
+                }
+            }
+        }
+
+        try {
+            var b64 = encodeAt(decoded, maxDim = 240, quality = 78)
+            if (b64.length > 65_000) {
+                b64 = encodeAt(decoded, maxDim = 160, quality = 68)
+            }
+            if (b64.isEmpty() || b64.length > MAX_WEB_THUMBNAIL_BASE64_CHARS) {
+                ""
+            } else {
+                "data:image/jpeg;base64,$b64"
+            }
+        } finally {
+            if (!decoded.isRecycled) {
+                decoded.recycle()
+            }
+        }
+    }.getOrDefault("")
 }
 
 @Composable

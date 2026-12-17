@@ -486,7 +486,7 @@ class WebStoreCoordinator(
             val resumen = productos
                 .filter { it.id > 0 }
                 .sortedBy { it.id }
-                .map { listOf(it.id, it.nombre, it.genero, it.precioVenta) }
+                .map { listOf(it.id, it.nombre, it.genero, it.precioVenta, it.imagenPath) }
             hash = 31 * hash + resumen.hashCode()
             return hash
         }

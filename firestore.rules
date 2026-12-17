@@ -172,6 +172,11 @@ service cloud.firestore {
              data.genero.size() <= 60 &&
              isNonNegAmount(data.precioVenta) &&
              data.disponible is bool &&
+             (!('imagenDataUrl' in data) ||
+              (data.imagenDataUrl is string &&
+               data.imagenDataUrl.size() <= 80000 &&
+               (data.imagenDataUrl == '' ||
+                data.imagenDataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')))) &&
              isValidTimestamps(data);
     }
 
@@ -435,7 +440,8 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'localId', 'nombre', 'genero',
-                           'precioVenta', 'disponible', 'createdAt', 'updatedAt'
+                           'precioVenta', 'disponible', 'imagenDataUrl',
+                           'createdAt', 'updatedAt'
                          ]) &&
                          isValidProductoCatalogo(incoming());
         allow update: if isSignedIn() &&
@@ -445,7 +451,7 @@ service cloud.firestore {
                          isValidProductoCatalogo(incoming()) &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'nombre', 'genero',
-                           'precioVenta', 'disponible', 'updatedAt'
+                           'precioVenta', 'disponible', 'imagenDataUrl', 'updatedAt'
                          ]) &&
                          incoming().localId == existing().localId &&
                          incoming().createdAt == existing().createdAt;

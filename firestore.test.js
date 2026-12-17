@@ -337,6 +337,7 @@ function validCatalogItem(localId = 1, disponible = true, ts = pastDate(10000)) 
     genero: "Caballero",
     precioVenta: 12.0,
     disponible,
+    imagenDataUrl: "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
     createdAt: ts,
     updatedAt: ts,
   };
@@ -381,11 +382,17 @@ test("Storefront header & catalog: owner manages; public reads only active store
   );
   await assertSucceeds(alice.doc(`tiendas/${ALICE_UID}`).set(validTienda(ALICE_UID, true, created)));
 
-  // Owner adds 1 available and 1 hidden product; cannot leak recipe/cost keys
+  // Owner adds 1 available and 1 hidden product; cannot leak recipe/cost keys or unsafe image URLs
   await assertFails(
     alice.doc(`tiendas/${ALICE_UID}/catalogo/prod_bad`).set({
       ...validCatalogItem(9),
       costoMaterial: 3.5,
+    })
+  );
+  await assertFails(
+    alice.doc(`tiendas/${ALICE_UID}/catalogo/prod_bad_img`).set({
+      ...validCatalogItem(10),
+      imagenDataUrl: "data:image/svg+xml;base64,PHN2Zz4=",
     })
   );
   await assertSucceeds(
