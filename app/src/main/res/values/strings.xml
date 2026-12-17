@@ -43,8 +43,8 @@
     <string name="web_orders_domain_label">Dominio base (https://…)</string>
     <string name="web_orders_save_domain">Guardar</string>
     <string name="web_orders_cancel">Cancelar</string>
-    <string name="web_orders_privacy_note">Solo se muestra el nombre, la categoría y el precio de venta de cada producto. Tus recetas, costos y márgenes nunca se publican. Al enviar, el cliente confirma con Google para evitar spam.</string>
-    <string name="web_orders_hosting_note">Nota de publicación: cuando publiques tu página en GitHub Pages (o Firebase Hosting), pega tu enlace con «Editar dominio» y asegúrate de autorizar tu dominio en Firebase Authentication.</string>
+    <string name="web_orders_privacy_note">Solo se muestra el nombre, la categoría y el precio de venta de cada producto. Tus recetas, costos y márgenes nunca se publican. Tus clientes pueden enviar su pedido directamente sin iniciar sesión.</string>
+    <string name="web_orders_hosting_note">Nota de publicación: cuando publiques tu página en GitHub Pages (o Firebase Hosting), pega tu enlace con «Editar dominio» para generar la URL completa de tu catálogo.</string>
     <string name="web_orders_preview_title">Vista previa para clientes</string>
     <string name="web_orders_preview_subtitle">Así verá cada producto quien abra tu enlace:</string>
     <string name="web_orders_preview_empty">Aún no tienes productos registrados. Agrega productos en la pestaña Productos para publicarlos.</string>

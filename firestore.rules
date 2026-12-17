@@ -456,9 +456,8 @@ service cloud.firestore {
         // PII isolated strictly to the store owner
         allow get: if isValidId(storeId) && isValidId(orderId) && isOwner(storeId);
         allow list: if isOwner(storeId);
-        // Evaluation order: Auth -> IDs -> Static schema -> Relational DB read
-        allow create: if isSignedIn() &&
-                         isValidId(storeId) &&
+        // Evaluation order: Auth/clienteUid -> IDs -> Static schema -> Relational DB read
+        allow create: if isValidId(storeId) &&
                          isValidId(orderId) &&
                          incoming().keys().hasAll([
                            'storeId', 'clienteUid', 'clienteNombre',
@@ -470,7 +469,8 @@ service cloud.firestore {
                            'clienteTelefono', 'notas', 'items',
                            'totalEstimado', 'estado', 'createdAt', 'updatedAt'
                          ]) &&
-                         incoming().clienteUid == request.auth.uid &&
+                         ((!isSignedIn() && incoming().clienteUid == 'public_web') ||
+                          (isSignedIn() && incoming().clienteUid == request.auth.uid)) &&
                          incoming().estado == 'pendiente' &&
                          isValidPedidoWeb(incoming(), storeId) &&
                          exists(/databases/$(database)/documents/tiendas/$(storeId)) &&

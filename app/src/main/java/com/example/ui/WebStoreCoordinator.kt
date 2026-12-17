@@ -153,11 +153,12 @@ class WebStoreCoordinator(
             onStatusMessage(msg, true)
             return
         }
-        repository.guardarDominioWebBase(limpio)
+        val cleanBase = limpiarDominioBase(limpio)
+        repository.guardarDominioWebBase(cleanBase)
         _state.update {
             it.copy(
-                dominioBase = limpio,
-                urlTienda = construirUrlTienda(limpio, currentUserId),
+                dominioBase = cleanBase,
+                urlTienda = construirUrlTienda(cleanBase, currentUserId),
                 errorWeb = null
             )
         }
@@ -400,8 +401,19 @@ class WebStoreCoordinator(
     companion object {
         private const val AUTO_PUBLISH_DEBOUNCE_MS = 2500L
 
+        fun limpiarDominioBase(dominioBase: String): String {
+            var base = dominioBase.trim()
+                .substringBefore('?')
+                .substringBefore('#')
+                .trimEnd('/')
+            if (base.endsWith("/index.html", ignoreCase = true)) {
+                base = base.removeSuffix("/index.html").removeSuffix("/INDEX.HTML").trimEnd('/')
+            }
+            return base
+        }
+
         fun construirUrlTienda(dominioBase: String, uid: String): String {
-            val base = dominioBase.trim().trimEnd('/')
+            val base = limpiarDominioBase(dominioBase)
             if (base.isEmpty() || uid.isBlank()) return ""
             return "$base/?t=${Uri.encode(uid)}"
         }

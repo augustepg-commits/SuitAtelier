@@ -434,7 +434,7 @@ private fun PedidoWebControlCard(
                             text = webStoreState.urlTienda,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(12.dp)
                         )

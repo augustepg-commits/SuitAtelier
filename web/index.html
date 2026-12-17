@@ -417,11 +417,6 @@
         <form id="order-form" style="margin-top: 16px;" novalidate>
           <div id="form-error" class="banner error hidden"></div>
 
-          <div id="signed-in-pill" class="account-pill hidden">
-            <span id="signed-in-email"></span>
-            <button type="button" id="switch-account-btn" class="link-btn">Cambiar</button>
-          </div>
-
           <div class="field">
             <label for="client-name">Tu nombre completo *</label>
             <input
@@ -460,7 +455,7 @@
             Enviar pedido
           </button>
           <p id="auth-hint" class="helper-text">
-            Al enviar, se confirmará con tu cuenta de Google para proteger el pedido contra spam.
+            Tu pedido llegará directamente al taller sin necesidad de iniciar sesión.
           </p>
         </form>
       </section>
@@ -489,13 +484,6 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
     import {
-      getAuth,
-      GoogleAuthProvider,
-      onAuthStateChanged,
-      signInWithPopup,
-      signOut
-    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-    import {
       collection,
       doc,
       getDoc,
@@ -517,7 +505,6 @@
       products: [],
       cart: new Map(),
       search: "",
-      user: null,
       submitting: false,
     };
 
@@ -537,14 +524,10 @@
       cartSummary: document.getElementById("cart-summary"),
       orderForm: document.getElementById("order-form"),
       formError: document.getElementById("form-error"),
-      signedInPill: document.getElementById("signed-in-pill"),
-      signedInEmail: document.getElementById("signed-in-email"),
-      switchAccountBtn: document.getElementById("switch-account-btn"),
       clientName: document.getElementById("client-name"),
       clientPhone: document.getElementById("client-phone"),
       clientNotes: document.getElementById("client-notes"),
       submitOrderBtn: document.getElementById("submit-order-btn"),
-      authHint: document.getElementById("auth-hint"),
       successView: document.getElementById("success-view"),
       successTitle: document.getElementById("success-title"),
       successSummary: document.getElementById("success-summary"),
@@ -555,7 +538,6 @@
       goCheckoutBtn: document.getElementById("go-checkout-btn"),
     };
 
-    let auth = null;
     let db = null;
 
     function formatMoney(value) {
@@ -744,20 +726,6 @@
       el.submitOrderBtn.disabled = state.submitting;
     }
 
-    function renderAuthState() {
-      if (state.user) {
-        el.signedInEmail.textContent = `Verificado: ${state.user.email || "Cuenta de Google"}`;
-        el.signedInPill.classList.remove("hidden");
-        el.authHint.classList.add("hidden");
-        if (!el.clientName.value.trim() && state.user.displayName) {
-          el.clientName.value = state.user.displayName;
-        }
-      } else {
-        el.signedInPill.classList.add("hidden");
-        el.authHint.classList.remove("hidden");
-      }
-    }
-
     async function loadFirebaseConfig() {
       const injected = window.FIREBASE_CONFIG;
       if (injected && typeof injected === "object") {
@@ -787,13 +755,12 @@
       try {
         const firebaseConfig = await loadFirebaseConfig();
         const app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
         db = getFirestore(app, DATABASE_ID);
       } catch (err) {
         console.error(err);
         showMessage(
           "Sitio pendiente de configuración",
-          "Falta agregar los datos públicos de tu app web de Firebase (FIREBASE_WEB_API_KEY y FIREBASE_WEB_APP_ID en GitHub Secrets)."
+          "Falta agregar los datos públicos de tu app web de Firebase."
         );
         return;
       }
@@ -803,16 +770,11 @@
       if (!ID_REGEX.test(storeId)) {
         showMessage(
           "Enlace incompleto",
-          "Pide al taller el enlace completo de su catálogo para realizar tu pedido."
+          "Falta el identificador del taller (?t=...) al final del enlace. Abre o copia el enlace completo directamente desde la app (Pedido web → Copiar enlace)."
         );
         return;
       }
       state.storeId = storeId;
-
-      onAuthStateChanged(auth, (user) => {
-        state.user = user;
-        renderAuthState();
-      });
 
       try {
         const storeSnap = await getDoc(doc(db, "tiendas", storeId));
@@ -881,12 +843,6 @@
       el.checkoutCard.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
-    el.switchAccountBtn.addEventListener("click", async () => {
-      if (auth) {
-        await signOut(auth);
-      }
-    });
-
     el.newOrderBtn.addEventListener("click", () => {
       state.cart.clear();
       el.clientNotes.value = "";
@@ -932,15 +888,6 @@
       renderCart();
 
       try {
-        let user = state.user;
-        if (!user) {
-          const provider = new GoogleAuthProvider();
-          const result = await signInWithPopup(auth, provider);
-          user = result.user;
-          state.user = user;
-          renderAuthState();
-        }
-
         const itemsPayload = selected.map(({ product, qty }) => ({
           productoId: product.localId,
           nombreProducto: product.genero
@@ -958,7 +905,7 @@
         const orderId = generateOrderId();
         await setDoc(doc(db, "tiendas", state.storeId, "pedidos_web", orderId), {
           storeId: state.storeId,
-          clienteUid: user.uid,
+          clienteUid: "public_web",
           clienteNombre: nombre.slice(0, 150),
           clienteTelefono: telefono.slice(0, 40),
           notas: notas.slice(0, 500),
@@ -978,14 +925,8 @@
       } catch (err) {
         console.error(err);
         const code = err && err.code ? String(err.code) : "";
-        if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
-          setFormError("Inicio de sesión cancelado. Confirma con tu cuenta de Google para enviar el pedido.");
-        } else if (code === "auth/unauthorized-domain") {
-          setFormError("Este dominio aún no está autorizado en Firebase. Agrégalo en Authentication → Settings → Dominios autorizados.");
-        } else if (code === "auth/popup-blocked") {
-          setFormError("Tu navegador bloqueó la ventana de Google. Permite las ventanas emergentes e intenta de nuevo.");
-        } else if (code === "auth/operation-not-supported-in-this-environment" || code === "auth/disallowed_useragent") {
-          setFormError("Abre este enlace en Chrome o Safari (no dentro de WhatsApp o Instagram) para continuar con Google.");
+        if (code === "permission-denied") {
+          setFormError("Este catálogo pausó los pedidos en este momento o no está disponible.");
         } else {
           setFormError("No se pudo enviar el pedido. Revisa tu conexión e intenta de nuevo.");
         }

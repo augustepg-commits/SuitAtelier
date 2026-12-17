@@ -420,12 +420,15 @@ test("Storefront header & catalog: owner manages; public reads only active store
   await assertSucceeds(alice.doc(`tiendas/${ALICE_UID}`).get());
 });
 
-test("Incoming web orders: signed-in customer creates only on active store; PII isolated to owner", async () => {
+test("Incoming web orders: public guest or signed-in customer creates only on active store; PII isolated to owner", async () => {
   const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bob = testEnv.authenticatedContext(BOB_UID).firestore();
   const unauth = testEnv.unauthenticatedContext().firestore();
 
   // Order fails when store does not exist
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_1`).set(validWebOrder(ALICE_UID, "public_web"))
+  );
   await assertFails(
     bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_1`).set(validWebOrder(ALICE_UID, BOB_UID))
   );
@@ -433,13 +436,37 @@ test("Incoming web orders: signed-in customer creates only on active store; PII 
   // Seed active store
   await alice.doc(`tiendas/${ALICE_UID}`).set(validTienda(ALICE_UID, true));
 
-  // Unauthenticated cannot create or read web orders
+  // Unauthenticated guest CANNOT spoof clienteUid, skip 'pendiente', or submit empty items
   await assertFails(
-    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_unauth`).set(validWebOrder(ALICE_UID, "anon"))
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_spoof_anon`).set(validWebOrder(ALICE_UID, "anon"))
   );
-  await assertFails(unauth.collection(`tiendas/${ALICE_UID}/pedidos_web`).get());
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_spoof_uid`).set(validWebOrder(ALICE_UID, ALICE_UID))
+  );
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_unauth_state`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      estado: "importado",
+    })
+  );
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_unauth_empty`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      items: [],
+    })
+  );
 
-  // Customer cannot spoof another clienteUid or skip 'pendiente' estado or submit empty items
+  // Valid unauthenticated guest order succeeds with clienteUid == 'public_web'
+  const orderRefGuest = unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_guest_1`);
+  await assertSucceeds(orderRefGuest.set(validWebOrder(ALICE_UID, "public_web")));
+
+  // Unauthenticated guest CANNOT read, list, update, or delete orders (PII protection)
+  await assertFails(orderRefGuest.get());
+  await assertFails(unauth.collection(`tiendas/${ALICE_UID}/pedidos_web`).get());
+  await assertFails(orderRefGuest.update({ estado: "importado", updatedAt: pastDate(500) }));
+  await assertFails(orderRefGuest.delete());
+
+  // Authenticated customer cannot spoof another clienteUid or skip 'pendiente' estado
   await assertFails(
     bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_spoof`).set(validWebOrder(ALICE_UID, ALICE_UID))
   );
@@ -449,25 +476,19 @@ test("Incoming web orders: signed-in customer creates only on active store; PII 
       estado: "importado",
     })
   );
-  await assertFails(
-    bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_empty`).set({
-      ...validWebOrder(ALICE_UID, BOB_UID),
-      items: [],
-    })
-  );
 
-  // Valid customer order succeeds
+  // Valid signed-in customer order succeeds
   const orderRefBob = bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_ok_1`);
   await assertSucceeds(orderRefBob.set(validWebOrder(ALICE_UID, BOB_UID)));
 
-  // Customer CANNOT read, list, update, or delete orders (PII protection)
+  // Non-owner CANNOT read, list, update, or delete orders (PII protection)
   await assertFails(orderRefBob.get());
   await assertFails(bob.collection(`tiendas/${ALICE_UID}/pedidos_web`).get());
   await assertFails(orderRefBob.update({ estado: "importado", updatedAt: pastDate(500) }));
   await assertFails(orderRefBob.delete());
 
   // Owner can list, read, and transition 'pendiente' -> 'importado'
-  const orderRefAlice = alice.doc(`tiendas/${ALICE_UID}/pedidos_web/web_ok_1`);
+  const orderRefAlice = alice.doc(`tiendas/${ALICE_UID}/pedidos_web/web_guest_1`);
   await assertSucceeds(alice.collection(`tiendas/${ALICE_UID}/pedidos_web`).get());
   await assertSucceeds(orderRefAlice.get());
   await assertFails(
@@ -482,8 +503,11 @@ test("Incoming web orders: signed-in customer creates only on active store; PII 
     orderRefAlice.update({ estado: "descartado", updatedAt: pastDate(200) })
   );
 
-  // Inactive store rejects new customer orders
+  // Inactive store rejects new public or customer orders
   await alice.doc(`tiendas/${ALICE_UID}`).update({ activa: false, updatedAt: pastDate(200) });
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_closed_guest`).set(validWebOrder(ALICE_UID, "public_web"))
+  );
   await assertFails(
     bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_closed`).set(validWebOrder(ALICE_UID, BOB_UID))
   );

@@ -443,7 +443,7 @@
         },
         "clienteUid": {
           "type": "string",
-          "description": "Firebase Auth UID of the customer who submitted the order."
+          "description": "Origin identifier of the customer ('public_web' for unauthenticated web orders or Firebase Auth UID)."
         },
         "clienteNombre": {
           "type": "string",
@@ -548,7 +548,7 @@
       "schema": {
         "$ref": "#/entities/PedidoWeb"
       },
-      "description": "Incoming customer web orders. Created by signed-in customers when store is active; readable and updatable only by owner."
+      "description": "Incoming customer web orders. Created by web storefront visitors when store is active; readable and updatable only by owner."
     }
   }
 }
