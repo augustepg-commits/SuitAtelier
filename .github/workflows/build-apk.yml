@@ -52,61 +52,94 @@ jobs:
             if [ -f debug.keystore.base64 ]; then
               tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
             else
-              echo "::warning::No se encontro debug.keystore.base64; se generara una firma temporal que no permitira actualizar sobre instalaciones previas."
+              echo "::warning::No se encontro debug.keystore.base64; se generara una firma temporal que no permitira actualizar sobre instalaciones previas ni usar Google Sign-In si su SHA-1 no esta en Firebase."
               keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
+          KEYSTORE_SHA1=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | sed -n 's/.*SHA1:[[:space:]]*//p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          echo "KEYSTORE_SHA1=${KEYSTORE_SHA1}" >> "$GITHUB_ENV"
+          echo "SHA-1 de firma APK: ${KEYSTORE_SHA1}"
 
       - name: Preparar google-services.json
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            node -e '
-              const fs = require("fs");
-              const raw = (process.env.GOOGLE_SERVICES_JSON || "").replace(/^\uFEFF/, "").trim();
-              const content = raw.startsWith("{")
-                ? raw
-                : Buffer.from(raw.replace(/\s+/g, ""), "base64").toString("utf8").replace(/^\uFEFF/, "").trim();
-              const parsed = JSON.parse(content);
-              if (!parsed.project_info || !Array.isArray(parsed.client)) {
-                throw new Error("El secreto GOOGLE_SERVICES_JSON no tiene el formato esperado.");
-              }
-              fs.writeFileSync("app/google-services.json", content + "\n", "utf8");
-              console.log("app/google-services.json generado desde el secreto GOOGLE_SERVICES_JSON.");
-            '
-          elif [ -f app/google-services.json ]; then
-            echo "Usando app/google-services.json existente en el repositorio."
-          else
-            echo "::error::Falta app/google-services.json en GitHub. Agrega el secreto GOOGLE_SERVICES_JSON en Settings -> Secrets and variables -> Actions con el contenido del archivo."
-            exit 1
-          fi
-
           node -e '
             const fs = require("fs");
-            const data = JSON.parse(fs.readFileSync("app/google-services.json", "utf8").replace(/^\uFEFF/, ""));
-            const projectId = data.project_info && data.project_info.project_id;
-            if (!projectId || projectId === "remixed-project-id") {
-              console.error("::error::app/google-services.json es una plantilla vacia. Agrega el secreto GOOGLE_SERVICES_JSON en GitHub.");
-              process.exit(1);
-            }
             const pkg = "com.aistudio.tallersastre.kxmpzq";
-            const client = (data.client || []).find(
-              c => c.client_info && c.client_info.android_client_info && c.client_info.android_client_info.package_name === pkg
-            );
-            if (!client) {
-              console.error("::error::app/google-services.json no contiene el paquete " + pkg + ".");
+            const expectedSha1 = (process.env.KEYSTORE_SHA1 || "").trim().toLowerCase();
+
+            function parseConfig(rawText) {
+              const cleaned = rawText.replace(/^\uFEFF/, "").trim();
+              const jsonText = cleaned.startsWith("{")
+                ? cleaned
+                : Buffer.from(cleaned.replace(/\s+/g, ""), "base64").toString("utf8").replace(/^\uFEFF/, "").trim();
+              return { jsonText, data: JSON.parse(jsonText) };
+            }
+
+            function validateConfig(data) {
+              const projectId = data.project_info && data.project_info.project_id;
+              if (!projectId || projectId === "remixed-project-id") {
+                return { ok: false, reason: "es una plantilla vacia" };
+              }
+              const client = (data.client || []).find(
+                c => c.client_info && c.client_info.android_client_info && c.client_info.android_client_info.package_name === pkg
+              );
+              if (!client) {
+                return { ok: false, reason: "no contiene el paquete " + pkg };
+              }
+              const oauths = [
+                ...(client.oauth_client || []),
+                ...(((client.services || {}).appinvite_service || {}).other_platform_oauth_client || [])
+              ];
+              if (!oauths.some(o => o.client_type === 3)) {
+                return { ok: false, reason: "no tiene cliente OAuth web (client_type 3)" };
+              }
+              const hashes = oauths
+                .filter(o => o.client_type === 1 && o.android_info && o.android_info.package_name === pkg && o.android_info.certificate_hash)
+                .map(o => String(o.android_info.certificate_hash).toLowerCase());
+              const hasMatchingSha1 = !expectedSha1 || hashes.includes(expectedSha1);
+              return { ok: true, projectId, hashes, hasMatchingSha1 };
+            }
+
+            let repoConfig = null;
+            if (fs.existsSync("app/google-services.json")) {
+              try {
+                const parsed = parseConfig(fs.readFileSync("app/google-services.json", "utf8"));
+                repoConfig = { ...parsed, check: validateConfig(parsed.data) };
+              } catch (e) {
+                console.warn("app/google-services.json del repo invalido:", e.message);
+              }
+            }
+
+            const rawSecret = (process.env.GOOGLE_SERVICES_JSON || "").trim();
+            if (rawSecret) {
+              const parsedSecret = parseConfig(rawSecret);
+              const secretCheck = validateConfig(parsedSecret.data);
+              if (secretCheck.ok && (secretCheck.hasMatchingSha1 || !(repoConfig && repoConfig.check.ok && repoConfig.check.hasMatchingSha1))) {
+                fs.writeFileSync("app/google-services.json", parsedSecret.jsonText + "\n", "utf8");
+                console.log("app/google-services.json generado desde el secreto GOOGLE_SERVICES_JSON.");
+              } else if (repoConfig && repoConfig.check.ok && repoConfig.check.hasMatchingSha1) {
+                console.warn("::warning::El secreto GOOGLE_SERVICES_JSON no coincide con el SHA-1 de debug.keystore (" + expectedSha1 + "); se usara app/google-services.json del repositorio (proyecto: " + repoConfig.check.projectId + ").");
+              } else {
+                fs.writeFileSync("app/google-services.json", parsedSecret.jsonText + "\n", "utf8");
+              }
+            } else if (!repoConfig) {
+              console.error("::error::Falta app/google-services.json en el repositorio y el secreto GOOGLE_SERVICES_JSON.");
               process.exit(1);
             }
-            const oauths = [
-              ...(client.oauth_client || []),
-              ...(((client.services || {}).appinvite_service || {}).other_platform_oauth_client || [])
-            ];
-            if (!oauths.some(o => o.client_type === 3)) {
-              console.error("::error::app/google-services.json no tiene el cliente OAuth web (client_type 3) para Google Sign-In. Vuelve a descargarlo desde Firebase Console.");
+
+            const active = parseConfig(fs.readFileSync("app/google-services.json", "utf8"));
+            const check = validateConfig(active.data);
+            if (!check.ok) {
+              console.error("::error::app/google-services.json invalido: " + check.reason);
               process.exit(1);
             }
-            console.log("google-services.json valido para " + pkg + " (proyecto: " + projectId + ").");
+            if (!check.hasMatchingSha1) {
+              console.error("::error::El SHA-1 del APK (" + expectedSha1 + ") no esta registrado en app/google-services.json (hashes registrados: " + (check.hashes.join(", ") || "ninguno") + "). Asegurate de tener debug.keystore.base64 actualizado y registrar ese SHA-1 en Firebase.");
+              process.exit(1);
+            }
+            console.log("google-services.json valido para " + pkg + " (proyecto: " + check.projectId + ", SHA-1: " + expectedSha1 + ").");
           '
 
       - name: Configurar Gradle
