@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storefront
@@ -102,6 +103,7 @@ fun PedidoWebScreen(
     onUsarEnlaceCompleto: () -> Unit,
     onIniciarSesionGoogle: () -> Unit,
     onAbrirConfigCobros: () -> Unit = {},
+    onAbrirOpcionesCatalogo: () -> Unit = {},
     notificacionesActivas: Boolean = true,
     onActivarNotificaciones: () -> Unit = {},
     onMensajeInfo: (String) -> Unit,
@@ -154,6 +156,22 @@ fun PedidoWebScreen(
                 onMensajeInfo = onMensajeInfo,
                 onErrorLocal = onErrorLocal
             )
+
+            OutlinedButton(
+                onClick = onAbrirOpcionesCatalogo,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .testTag("web_orders_open_catalog_options_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Palette,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Colores, público y pliegues disponibles")
+            }
 
             PedidoWebVistaPreviaCard(
                 productos = productos,

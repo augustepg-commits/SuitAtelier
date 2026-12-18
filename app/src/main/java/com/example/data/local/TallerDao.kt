@@ -16,6 +16,12 @@ data class WebOrderLineInput(
     val precioUnitario: Double
 )
 
+data class ManualOrderLineInput(
+    val producto: ProductoEntity,
+    val cantidad: Int,
+    val variante: String = ""
+)
+
 @Dao
 interface TallerDao {
     // --- Materiales ---
@@ -185,16 +191,37 @@ interface TallerDao {
         clienteTelefono: String,
         itemsSeleccionados: List<Pair<ProductoEntity, Int>>
     ): Result<PedidoEntity> {
+        return crearPedidoManualConItems(
+            clienteNombre = clienteNombre,
+            clienteTelefono = clienteTelefono,
+            itemsSeleccionados = itemsSeleccionados.map { (p, c) -> ManualOrderLineInput(p, c) }
+        )
+    }
+
+    @Transaction
+    suspend fun crearPedidoManualConItems(
+        clienteNombre: String,
+        clienteTelefono: String,
+        itemsSeleccionados: List<ManualOrderLineInput>,
+        notas: String = "",
+        fechaEntregaMillis: Long? = null,
+        metodoEntrega: String = "retiro",
+        direccionEntrega: String = "",
+        montoAbonado: Double = 0.0,
+        pagoRecibido: Boolean = false,
+        descuentoMonto: Double = 0.0
+    ): Result<PedidoEntity> {
         if (itemsSeleccionados.isEmpty()) {
             return Result.failure(IllegalArgumentException("Agrega al menos un producto al pedido."))
         }
 
-        var totalVenta = 0.0
+        var subtotalVenta = 0.0
         var totalCosto = 0.0
         val listaParaGuardar = mutableListOf<PedidoItemEntity>()
 
-        for ((producto, cantidad) in itemsSeleccionados) {
-            if (cantidad <= 0) continue
+        for (linea in itemsSeleccionados) {
+            if (linea.cantidad <= 0) continue
+            val producto = linea.producto
             val receta = obtenerRecetaDeProducto(producto.id)
             var costoUnitarioProducto = 0.0
             for (r in receta) {
@@ -203,16 +230,17 @@ interface TallerDao {
                     costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
                 }
             }
-            totalVenta += producto.precioVenta * cantidad
-            totalCosto += costoUnitarioProducto * cantidad
+            subtotalVenta += producto.precioVenta * linea.cantidad
+            totalCosto += costoUnitarioProducto * linea.cantidad
             listaParaGuardar.add(
                 PedidoItemEntity(
                     pedidoId = 0,
                     productoId = producto.id,
                     nombreProducto = "${producto.nombre} (${producto.genero})",
-                    cantidad = cantidad,
+                    cantidad = linea.cantidad,
                     precioUnitario = producto.precioVenta,
-                    costoMaterialUnitario = costoUnitarioProducto
+                    costoMaterialUnitario = costoUnitarioProducto,
+                    variante = linea.variante.trim().take(160)
                 )
             )
         }
@@ -221,17 +249,45 @@ interface TallerDao {
             return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
         }
 
+        val descuentoAplicado = descuentoMonto.coerceIn(0.0, subtotalVenta)
+        val totalVentaFinal = (subtotalVenta - descuentoAplicado).coerceAtLeast(0.0)
+        val abonoFinal = when {
+            pagoRecibido -> totalVentaFinal
+            montoAbonado > 0.0 -> montoAbonado.coerceIn(0.0, totalVentaFinal)
+            else -> 0.0
+        }
+        val entregaLimpia = when (metodoEntrega.trim().lowercase()) {
+            "delivery" -> "delivery"
+            "envio_nacional" -> "envio_nacional"
+            else -> "retiro"
+        }
+        val dirLimpia = direccionEntrega.trim().take(240)
+        val notasPartes = buildList {
+            if (descuentoAplicado > 0.0) {
+                add("Descuento: -${formatearNumero(descuentoAplicado)}")
+            }
+            if (notas.isNotBlank()) {
+                add(notas.trim())
+            }
+        }
+
         val siguienteNumero = obtenerUltimoNumeroPedido() + 1
         val nuevoPedido = PedidoEntity(
             numeroPedido = siguienteNumero,
             clienteNombre = clienteNombre.trim().ifEmpty { "Cliente sin nombre" },
             clienteTelefono = clienteTelefono.trim().ifEmpty { "Sin teléfono" },
+            notas = notasPartes.joinToString(" • ").take(1900),
             pedidoListo = false,
-            pagoRecibido = false,
+            pagoRecibido = pagoRecibido,
+            montoAbonado = abonoFinal,
             concretado = false,
-            totalVenta = totalVenta,
+            totalVenta = totalVentaFinal,
             totalCostoMateriales = totalCosto,
-            gananciaNeta = totalVenta - totalCosto
+            gananciaNeta = totalVentaFinal - totalCosto,
+            fechaEntregaMillis = fechaEntregaMillis,
+            etapaProduccion = "en_espera",
+            metodoEntrega = entregaLimpia,
+            direccionEntrega = dirLimpia
         )
         val idPedido = insertarPedido(nuevoPedido).toInt()
         for (item in listaParaGuardar) {
@@ -453,6 +509,26 @@ interface TallerDao {
             notasPartes.add("Revisar: algún producto ya no está en el catálogo local.")
         }
 
+        val metodoEntregaWeb = when (entregaLimpia) {
+            "delivery" -> "delivery"
+            "envio_nacional" -> "envio_nacional"
+            else -> "retiro"
+        }
+        val direccionEntregaWeb = when (entregaLimpia) {
+            "delivery" -> deliveryDireccion.trim().take(240)
+            "envio_nacional" -> buildList {
+                val empresaLabel = when (envioEmpresa.trim().lowercase()) {
+                    "mrw" -> "MRW"
+                    "tealca" -> "Tealca"
+                    "zoom" -> "Zoom"
+                    else -> envioEmpresa.trim().uppercase().take(30)
+                }
+                if (empresaLabel.isNotEmpty()) add(empresaLabel)
+                if (envioOficina.isNotBlank()) add(envioOficina.trim().take(180))
+            }.joinToString(" • ")
+            else -> ""
+        }
+
         val siguienteNumero = obtenerUltimoNumeroPedido() + 1
         val nuevoPedido = PedidoEntity(
             numeroPedido = siguienteNumero,
@@ -465,7 +541,10 @@ interface TallerDao {
             concretado = false,
             totalVenta = totalVenta,
             totalCostoMateriales = totalCosto,
-            gananciaNeta = totalVenta - totalCosto
+            gananciaNeta = totalVenta - totalCosto,
+            etapaProduccion = "en_espera",
+            metodoEntrega = metodoEntregaWeb,
+            direccionEntrega = direccionEntregaWeb
         )
         val idPedido = insertarPedido(nuevoPedido).toInt()
         for (item in listaParaGuardar) {
@@ -587,19 +666,40 @@ interface TallerDao {
                 concretado = true,
                 totalCostoMateriales = costoRealTotal,
                 gananciaNeta = pedido.totalVenta - costoRealTotal,
-                fechaConcretadoMillis = System.currentTimeMillis()
+                fechaConcretadoMillis = System.currentTimeMillis(),
+                etapaProduccion = "listo"
             )
             actualizarPedido(pedidoConcretado)
             return Result.success(true)
         } else {
+            val nuevaEtapa = when {
+                nuevoPedidoListo -> "listo"
+                pedido.etapaProduccion == "listo" -> "en_espera"
+                else -> pedido.etapaProduccion
+            }
             actualizarPedido(
                 pedido.copy(
                     pedidoListo = nuevoPedidoListo,
                     pagoRecibido = nuevoPagoRecibido,
-                    montoAbonado = if (nuevoPagoRecibido) pedido.totalVenta else pedido.montoAbonado
+                    montoAbonado = if (nuevoPagoRecibido) pedido.totalVenta else pedido.montoAbonado,
+                    etapaProduccion = nuevaEtapa
                 )
             )
             return Result.success(false)
+        }
+    }
+
+    @Query("UPDATE pedidos SET etapaProduccion = :etapa, pedidoListo = :pedidoListo WHERE id = :pedidoId AND concretado = 0")
+    suspend fun actualizarEtapaProduccion(pedidoId: Int, etapa: String, pedidoListo: Boolean)
+
+    @Query("UPDATE pedidos SET fechaEntregaMillis = :fechaMillis WHERE id = :pedidoId")
+    suspend fun actualizarFechaEntrega(pedidoId: Int, fechaMillis: Long?)
+
+    @Transaction
+    suspend fun reinsertarPedidoConItems(pedido: PedidoEntity, items: List<PedidoItemEntity>) {
+        val idPedido = insertarPedido(pedido).toInt()
+        for (item in items) {
+            insertarPedidoItem(item.copy(id = 0, pedidoId = idPedido))
         }
     }
 
@@ -760,6 +860,25 @@ interface TallerDao {
         return Result.success(Unit)
     }
 
+    // --- Gastos operativos ---
+    @Query("SELECT * FROM gastos ORDER BY fechaMillis DESC, id DESC")
+    fun observarGastos(): Flow<List<GastoEntity>>
+
+    @Query("SELECT * FROM gastos ORDER BY fechaMillis DESC, id DESC")
+    suspend fun obtenerTodosLosGastosAhora(): List<GastoEntity>
+
+    @Insert
+    suspend fun insertarGasto(gasto: GastoEntity): Long
+
+    @Query("DELETE FROM gastos WHERE id = :gastoId")
+    suspend fun eliminarGastoPorId(gastoId: Int)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarGastosRespaldo(items: List<GastoEntity>)
+
+    @Query("DELETE FROM gastos")
+    suspend fun borrarTodosLosGastos()
+
     // --- Respaldo y Restauración ---
     @Query("SELECT * FROM recetas ORDER BY id ASC")
     suspend fun obtenerTodasLasRecetasAhora(): List<RecetaItemEntity>
@@ -806,7 +925,9 @@ interface TallerDao {
         productos: List<ProductoEntity>,
         recetas: List<RecetaItemEntity>,
         pedidos: List<PedidoEntity>,
-        pedidoItems: List<PedidoItemEntity>
+        pedidoItems: List<PedidoItemEntity>,
+        gastos: List<GastoEntity> = emptyList(),
+        restaurarGastos: Boolean = false
     ) {
         borrarTodosLosPedidoItems()
         borrarTodasLasRecetas()
@@ -819,5 +940,9 @@ interface TallerDao {
         if (recetas.isNotEmpty()) insertarRecetasRespaldo(recetas)
         if (pedidos.isNotEmpty()) insertarPedidosRespaldo(pedidos)
         if (pedidoItems.isNotEmpty()) insertarPedidoItemsRespaldo(pedidoItems)
+        if (restaurarGastos) {
+            borrarTodosLosGastos()
+            if (gastos.isNotEmpty()) insertarGastosRespaldo(gastos)
+        }
     }
 }

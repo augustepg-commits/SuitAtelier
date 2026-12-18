@@ -7,32 +7,45 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.ViewWeek
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,37 +70,54 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.local.GastoEntity
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
 import com.example.ui.components.RuletaCostosChart
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusReadyGreen
+import com.example.util.CategoriasGasto
 import com.example.util.TipoReporteEstadistica
 import com.example.util.construirResumenReporte
+import com.example.util.exportarVentasYGastosCsv
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
 import com.example.util.obtenerNombreMes
+import com.example.util.parsearDecimal
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EstadisticasScreen(
     ventasConcretadas: List<PedidoEntity>,
     todosLosItems: List<PedidoItemEntity>,
     moneda: String,
-    onVolverAPedidos: () -> Unit
+    nombreTaller: String = "Giulia Modisteria",
+    gastos: List<GastoEntity> = emptyList(),
+    onAgregarGasto: (String, String, Double) -> Unit = { _, _, _ -> },
+    onEliminarGasto: (GastoEntity) -> Unit = {},
+    onVolverAPedidos: () -> Unit,
+    onFeedback: (String) -> Unit = {}
 ) {
     BackHandler(onBack = onVolverAPedidos)
 
+    val context = LocalContext.current
     var tipoReporte by rememberSaveable { mutableStateOf(TipoReporteEstadistica.SEMANAL) }
     var offsetPeriodo by rememberSaveable { mutableIntStateOf(0) }
     var menuDesplegableAbierto by remember { mutableStateOf(false) }
     var productoSeleccionado by rememberSaveable { mutableStateOf<String?>(null) }
     var mostrarPedidosDelPeriodo by rememberSaveable { mutableStateOf(false) }
+
+    var conceptoGasto by remember { mutableStateOf("") }
+    var categoriaGasto by remember { mutableStateOf(CategoriasGasto.TODAS.first()) }
+    var montoGastoTexto by remember { mutableStateOf("") }
+    var avisoGasto by remember { mutableStateOf<String?>(null) }
 
     val resumenActual = remember(tipoReporte, offsetPeriodo, ventasConcretadas, todosLosItems) {
         construirResumenReporte(
@@ -97,6 +127,14 @@ fun EstadisticasScreen(
             todosLosItems = todosLosItems
         )
     }
+
+    val gastosEnPeriodo = remember(gastos, resumenActual.rango) {
+        gastos.filter {
+            it.fechaMillis >= resumenActual.rango.inicioMillis &&
+                it.fechaMillis < resumenActual.rango.finExclusivoMillis
+        }.sumOf { it.monto }
+    }
+    val gananciaRealPeriodo = resumenActual.gananciaNeta - gastosEnPeriodo
 
     val vistasPreviasMenu = remember(ventasConcretadas, todosLosItems) {
         TipoReporteEstadistica.entries.associateWith { tipo ->
@@ -109,18 +147,54 @@ fun EstadisticasScreen(
         }
     }
 
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+
     // SECCIÓN 1: REPORTES SEMANAL, MENSUAL Y ANUAL CON MENÚ DESPLEGABLE Y RULETA DE COSTOS
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.Rounded.DonutLarge,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = "Reportes por período",
-            style = MaterialTheme.typography.headlineSmall
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            Icon(
+                imageVector = Icons.Rounded.DonutLarge,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "Reportes por período",
+                style = MaterialTheme.typography.headlineSmall
+            )
+        }
+        FilledTonalButton(
+            onClick = {
+                exportarVentasYGastosCsv(
+                    context = context,
+                    nombreTaller = nombreTaller,
+                    ventas = ventasConcretadas,
+                    gastos = gastos,
+                    moneda = moneda
+                ).onSuccess {
+                    onFeedback("Reporte CSV listo para compartir.")
+                }.onFailure { err ->
+                    onFeedback("No se pudo exportar CSV: ${err.message ?: "error"}")
+                }
+            },
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .testTag("stats_export_csv_button")
+        ) {
+            Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("CSV")
+        }
     }
 
     ElevatedCard(
@@ -309,15 +383,33 @@ fun EstadisticasScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 EstadisticaMiniTile(
-                    titulo = "Ganancia neta",
-                    valor = "$moneda${formatearNumero(resumenActual.gananciaNeta)}",
-                    valorColor = if (resumenActual.gananciaNeta >= 0.0) StatusReadyGreen else StatusPendingRed,
+                    titulo = "Gastos operativos",
+                    valor = "$moneda${formatearNumero(gastosEnPeriodo)}",
+                    valorColor = StatusPendingRed,
                     modifier = Modifier.weight(1f)
                 )
                 EstadisticaMiniTile(
                     titulo = "Actividad",
                     valor = "${resumenActual.cantidadPedidos} ped. • ${resumenActual.totalUnidades} ud.",
                     valorColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                EstadisticaMiniTile(
+                    titulo = "Ganancia bruta",
+                    valor = "$moneda${formatearNumero(resumenActual.gananciaNeta)}",
+                    valorColor = if (resumenActual.gananciaNeta >= 0.0) StatusReadyGreen else StatusPendingRed,
+                    modifier = Modifier.weight(1f)
+                )
+                EstadisticaMiniTile(
+                    titulo = "Ganancia neta REAL",
+                    valor = "$moneda${formatearNumero(gananciaRealPeriodo)}",
+                    valorColor = if (gananciaRealPeriodo >= 0.0) StatusReadyGreen else StatusPendingRed,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -437,6 +529,8 @@ fun EstadisticasScreen(
     val ingresosTotales = ventasConcretadas.sumOf { it.totalVenta }
     val costosTotales = ventasConcretadas.sumOf { it.totalCostoMateriales }
     val gananciaNetaTotal = ventasConcretadas.sumOf { it.gananciaNeta }
+    val gastosTotales = gastos.sumOf { it.monto }
+    val gananciaRealTotal = gananciaNetaTotal - gastosTotales
 
     ElevatedCard(
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 3.dp),
@@ -464,14 +558,14 @@ fun EstadisticasScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Ganancia neta concretada",
+                        text = "Ganancia neta REAL (histórica)",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                     )
                 }
 
                 Text(
-                    text = "$moneda${formatearNumero(gananciaNetaTotal)}",
+                    text = "$moneda${formatearNumero(gananciaRealTotal)}",
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onPrimary
                 )
@@ -490,7 +584,8 @@ fun EstadisticasScreen(
                         )
                         Text(
                             text = "$moneda${formatearNumero(ingresosTotales)}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
@@ -502,21 +597,184 @@ fun EstadisticasScreen(
                         )
                         Text(
                             text = "$moneda${formatearNumero(costosTotales)}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "Gastos op.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
+                        )
+                        Text(
+                            text = "$moneda${formatearNumero(gastosTotales)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = "Concretados",
+                            text = "Ventas #",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
                         )
                         Text(
                             text = "${ventasConcretadas.size}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    // SECCIÓN: GASTOS OPERATIVOS DEL TALLER
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            imageVector = Icons.Rounded.Receipt,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "Gastos del taller",
+            style = MaterialTheme.typography.headlineSmall
+        )
+    }
+
+    ElevatedCard(
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Registra empaques, envíos, publicidad o mantenimiento para calcular tu ganancia neta real.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = conceptoGasto,
+                onValueChange = { conceptoGasto = it },
+                label = { Text("Concepto (ej. Cajas de cartón, Motorizado)") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("expense_concept_input")
+            )
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                CategoriasGasto.TODAS.forEach { cat ->
+                    FilterChip(
+                        selected = categoriaGasto == cat,
+                        onClick = { categoriaGasto = cat },
+                        label = { Text(cat) },
+                        modifier = Modifier.testTag("expense_cat_${cat.lowercase()}")
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = montoGastoTexto,
+                    onValueChange = { montoGastoTexto = it },
+                    label = { Text("Monto ($moneda)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("expense_amount_input")
+                )
+                Button(
+                    onClick = {
+                        val monto = parsearDecimal(montoGastoTexto)
+                        if (conceptoGasto.isBlank()) {
+                            avisoGasto = "Escribe el concepto del gasto."
+                        } else if (monto == null || monto <= 0.0) {
+                            avisoGasto = "Escribe un monto mayor a 0."
+                        } else {
+                            avisoGasto = null
+                            onAgregarGasto(conceptoGasto.trim(), categoriaGasto, monto)
+                            conceptoGasto = ""
+                            montoGastoTexto = ""
+                        }
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 52.dp)
+                        .testTag("save_expense_button")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Agregar")
+                }
+            }
+
+            if (avisoGasto != null) {
+                Text(
+                    text = avisoGasto ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StatusPendingRed,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (gastos.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                gastos.take(8).forEach { gasto ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = gasto.concepto,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${gasto.categoria} • ${formatearFecha(gasto.fechaMillis)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "-$moneda${formatearNumero(gasto.monto)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = StatusPendingRed,
+                            fontWeight = FontWeight.Bold
+                        )
+                        IconButton(
+                            onClick = { onEliminarGasto(gasto) },
+                            modifier = Modifier.testTag("delete_expense_button_${gasto.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Eliminar gasto ${gasto.concepto}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -690,6 +948,7 @@ fun EstadisticasScreen(
                 }
             }
         }
+    }
     }
 }
 

@@ -60,11 +60,15 @@ import com.example.data.local.ProductoEntity
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusReadyGreen
 import com.example.ui.theme.StatusWarningAmber
+import com.example.util.EtapaProduccion
 import com.example.util.MaterialMiniatura
 import com.example.util.ProductoMiniatura
+import com.example.util.etiquetaFechaEntrega
+import com.example.util.etiquetaMetodoEntrega
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
 import com.example.util.parsearDecimal
+import com.example.util.stockMinimoSugerido
 
 @Composable
 fun DialogoDetallePedido(
@@ -119,6 +123,33 @@ fun DialogoDetallePedido(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val etapaActual = EtapaProduccion.fromKey(pedido.etapaProduccion, pedido.pedidoListo)
+                Text(
+                    text = "Etapa: ${etapaActual.label}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (etapaActual.esListo) StatusReadyGreen else MaterialTheme.colorScheme.primary
+                )
+                if (pedido.fechaEntregaMillis != null) {
+                    Text(
+                        text = etiquetaFechaEntrega(pedido.fechaEntregaMillis),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                Text(
+                    text = "Entrega: ${etiquetaMetodoEntrega(pedido.metodoEntrega)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (pedido.direccionEntrega.isNotBlank()) {
+                    Text(
+                        text = "Dirección: ${pedido.direccionEntrega}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 Text(
@@ -137,12 +168,20 @@ fun DialogoDetallePedido(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${item.cantidad}x ${item.nombreProducto}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${item.cantidad}x ${item.nombreProducto}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (item.variante.isNotBlank()) {
+                                    Text(
+                                        text = item.variante,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             Text(
                                 text = "$moneda${formatearNumero(item.precioUnitario * item.cantidad)}",
                                 style = MaterialTheme.typography.labelLarge
@@ -517,13 +556,14 @@ fun DialogoEditarPedido(
 fun DialogoEditarMaterial(
     material: MaterialEntity,
     onCerrar: () -> Unit,
-    onGuardarCambios: (String, String, Double, Double, Uri?, Boolean) -> Unit,
+    onGuardarCambios: (String, String, Double, Double, Uri?, Boolean, Double) -> Unit,
     onEliminar: () -> Unit
 ) {
     var nombre by remember(material.id) { mutableStateOf(material.nombre) }
     var unidadSeleccionada by remember(material.id) { mutableStateOf(material.unidad.ifBlank { "m" }) }
     var unidadCantidadTexto by remember(material.id) { mutableStateOf(formatearNumero(material.cantidadDisponible)) }
     var costoTexto by remember(material.id) { mutableStateOf(formatearNumero(material.costoUnitario)) }
+    var stockMinimoTexto by remember(material.id) { mutableStateOf(formatearNumero(material.stockMinimo)) }
     var nuevaImagenUri by remember(material.id) { mutableStateOf<Uri?>(null) }
     var quitarImagen by remember(material.id) { mutableStateOf(false) }
     var errorMsg by remember(material.id) { mutableStateOf<String?>(null) }
@@ -575,6 +615,17 @@ fun DialogoEditarMaterial(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = stockMinimoTexto,
+                    onValueChange = { stockMinimoTexto = it },
+                    label = { Text("Stock mínimo de alerta ($unidadSeleccionada)") },
+                    suffix = { Text(unidadSeleccionada) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_material_min_stock_input")
                 )
                 val tieneImagenVisible = !quitarImagen && (nuevaImagenUri != null || material.imagenPath.isNotBlank())
                 Row(
@@ -638,12 +689,15 @@ fun DialogoEditarMaterial(
                 onClick = {
                     val costo = parsearDecimal(costoTexto)
                     val cant = parsearDecimal(unidadCantidadTexto)
+                    val stockMin = parsearDecimal(stockMinimoTexto) ?: stockMinimoSugerido(unidadSeleccionada)
                     if (nombre.isBlank()) {
                         errorMsg = "El nombre no puede estar vacío."
                     } else if (cant == null || cant < 0.0) {
                         errorMsg = "Cantidad inválida ($unidadSeleccionada)."
                     } else if (costo == null || costo < 0.0) {
                         errorMsg = "Costo inválido."
+                    } else if (stockMin < 0.0) {
+                        errorMsg = "El stock mínimo no puede ser negativo."
                     } else {
                         onGuardarCambios(
                             nombre,
@@ -651,7 +705,8 @@ fun DialogoEditarMaterial(
                             costo,
                             cant,
                             nuevaImagenUri,
-                            quitarImagen
+                            quitarImagen,
+                            stockMin
                         )
                     }
                 },

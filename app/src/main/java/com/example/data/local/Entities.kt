@@ -12,7 +12,8 @@ data class MaterialEntity(
     val unidad: String,
     val costoUnitario: Double,
     val cantidadDisponible: Double,
-    val imagenPath: String = ""
+    val imagenPath: String = "",
+    val stockMinimo: Double = 2.0
 )
 
 @Entity(tableName = "productos")
@@ -64,7 +65,11 @@ data class PedidoEntity(
     val totalCostoMateriales: Double,
     val gananciaNeta: Double,
     val fechaCreacionMillis: Long = System.currentTimeMillis(),
-    val fechaConcretadoMillis: Long? = null
+    val fechaConcretadoMillis: Long? = null,
+    val fechaEntregaMillis: Long? = null,
+    val etapaProduccion: String = "en_espera",
+    val metodoEntrega: String = "retiro",
+    val direccionEntrega: String = ""
 )
 
 @Entity(
@@ -86,5 +91,15 @@ data class PedidoItemEntity(
     val nombreProducto: String,
     val cantidad: Int,
     val precioUnitario: Double,
-    val costoMaterialUnitario: Double
+    val costoMaterialUnitario: Double,
+    val variante: String = ""
+)
+
+@Entity(tableName = "gastos")
+data class GastoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val concepto: String,
+    val categoria: String,
+    val monto: Double,
+    val fechaMillis: Long = System.currentTimeMillis()
 )

@@ -3,7 +3,10 @@ package com.example.data.remote
 import androidx.annotation.Keep
 import com.example.data.local.ProductoEntity
 import com.example.data.repository.MetodosCobroConfig
+import com.example.data.repository.OpcionesCatalogoConfig
+import com.example.data.repository.OpcionesCatalogoSerializer
 import com.example.data.repository.TallerConfig
+import com.example.data.repository.defaultOpcionesCatalogoConfig
 import com.example.util.codificarMiniaturaWebBase64
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
@@ -184,6 +187,7 @@ class WebStoreRepository(
         expectedUid: String,
         config: TallerConfig,
         metodosCobro: MetodosCobroConfig = MetodosCobroConfig(),
+        opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig(),
         productos: List<ProductoEntity>,
         activa: Boolean
     ): Result<Unit> {
@@ -272,6 +276,7 @@ class WebStoreRepository(
                 "tasaEuroBcvActualizada" to sanitizeOptional(metodosCobro.tasaEuroBcvActualizada, 80),
                 "cuentasNacionales" to cuentasNacionalesPayload,
                 "pagosMoviles" to pagosMovilesPayload,
+                "opcionesCatalogoJson" to OpcionesCatalogoSerializer.toJsonString(opcionesCatalogo).take(29000),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (metodosCobro.binanceActivoYValido) {
@@ -486,7 +491,7 @@ class WebStoreRepository(
         private const val ESTADO_PENDIENTE = "pendiente"
         private const val ESTADO_IMPORTADO = "importado"
         private const val MAX_BATCH_OPS = 450
-        private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
+        private const val DEFAULT_TALLER_NAME = "Giulia Modisteria"
         private const val LEGACY_TALLER_NAME = "Taller de Corbatines y Tirantes"
         private const val DEFAULT_CURRENCY = "$"
     }

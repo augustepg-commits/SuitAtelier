@@ -105,7 +105,7 @@ fun ConfiguracionScreen(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_giulia_banner),
-                contentDescription = "Logo SuiteAtelier",
+                contentDescription = "Logo Giulia Modisteria",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -132,7 +132,7 @@ fun ConfiguracionScreen(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = nombreInput.trim().ifEmpty { "SuiteAtelier" },
+                    text = nombreInput.trim().ifEmpty { "Giulia Modisteria" },
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White
                 )
@@ -249,7 +249,7 @@ fun ConfiguracionScreen(
             }
 
             Text(
-                text = "Se usa como punto de origen en Google Maps para calcular la tarifa del Delivery con tráfico real cuando un cliente haga un pedido web.",
+                text = "Se usa como punto de origen en OpenStreetMap para calcular la tarifa del Delivery cuando un cliente haga un pedido web.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -298,7 +298,7 @@ fun ConfiguracionScreen(
             OutlinedTextField(
                 value = coordsInput,
                 onValueChange = { coordsInput = it },
-                label = { Text("Coordenadas o enlace de Google Maps (opcional)") },
+                label = { Text("Coordenadas o enlace de OpenStreetMap (opcional)") },
                 placeholder = { Text("Ej. 10.480594, -66.903600") },
                 singleLine = true,
                 modifier = Modifier
@@ -307,7 +307,7 @@ fun ConfiguracionScreen(
             )
 
             Text(
-                text = "También puedes abrir Google Maps, soltar un pin en tu taller, copiar el enlace largo (con @lat,lng) o las coordenadas y pegarlo arriba.",
+                text = "También puedes abrir OpenStreetMap, copiar las coordenadas o el enlace con ubicación y pegarlo arriba.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

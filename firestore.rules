@@ -225,6 +225,8 @@ service cloud.firestore {
                (data.pagosMoviles.size() == 0 || isValidPagoMovilItem(data.pagosMoviles[0])))) &&
              (!('binance' in data) || isValidBinanceMap(data.binance)) &&
              (!('ubicacionTaller' in data) || isValidUbicacionTaller(data.ubicacionTaller)) &&
+             (!('opcionesCatalogoJson' in data) ||
+              (data.opcionesCatalogoJson is string && data.opcionesCatalogoJson.size() <= 30000)) &&
              isValidTimestamps(data);
     }
 
@@ -540,6 +542,7 @@ service cloud.firestore {
                          'tasaEuroBcv', 'tasaEuroBcvActualizada',
                          'cuentasNacionales', 'pagosMoviles', 'binance',
                          'ubicacionTaller',
+                         'opcionesCatalogoJson',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidTienda(incoming(), storeId);
@@ -553,6 +556,7 @@ service cloud.firestore {
                          'tasaEuroBcv', 'tasaEuroBcvActualizada',
                          'cuentasNacionales', 'pagosMoviles', 'binance',
                          'ubicacionTaller',
+                         'opcionesCatalogoJson',
                          'updatedAt'
                        ]) &&
                        incoming().ownerId == existing().ownerId &&

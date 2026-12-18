@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">SuiteAtelier</string>
+    <string name="app_name">Giulia Modisteria</string>
 
-    <string name="auth_logo_description">Logo SuiteAtelier</string>
+    <string name="auth_logo_description">Logo Giulia Modisteria</string>
     <string name="auth_title">Tu taller siempre respaldado</string>
     <string name="auth_subtitle">Inicia sesión con tu cuenta de Google para guardar automáticamente tu inventario, productos y pedidos en la nube.</string>
     <string name="auth_benefit_auto_backup">Respaldo automático al realizar cada cambio</string>

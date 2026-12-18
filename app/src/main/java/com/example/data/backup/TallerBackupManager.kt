@@ -1,5 +1,6 @@
 package com.example.data.backup
 
+import com.example.data.local.GastoEntity
 import com.example.data.local.MaterialEntity
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
@@ -7,6 +8,8 @@ import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.data.repository.MetodosCobroConfig
 import com.example.data.repository.MetodosCobroSerializer
+import com.example.data.repository.OpcionesCatalogoConfig
+import com.example.data.repository.OpcionesCatalogoSerializer
 import com.example.data.repository.TallerConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,7 +25,10 @@ data class TallerBackupPayload(
     val pedidoItems: List<PedidoItemEntity>,
     val metodosCobro: MetodosCobroConfig? = null,
     val materialImagesBase64: Map<Int, String> = emptyMap(),
-    val productoImagesBase64: Map<Int, String> = emptyMap()
+    val productoImagesBase64: Map<Int, String> = emptyMap(),
+    val gastos: List<GastoEntity> = emptyList(),
+    val incluyeGastos: Boolean = false,
+    val opcionesCatalogo: OpcionesCatalogoConfig? = null
 ) {
     val totalImagenesRespaldadas: Int
         get() = materialImagesBase64.count { it.value.isNotBlank() } +
@@ -58,6 +64,7 @@ object TallerBackupSerializer {
                         put("costoUnitario", m.costoUnitario)
                         put("cantidadDisponible", m.cantidadDisponible)
                         put("imagenPath", m.imagenPath)
+                        put("stockMinimo", m.stockMinimo)
                         val dataUrl = payload.materialImagesBase64[m.id]?.trim().orEmpty()
                         if (dataUrl.isNotEmpty()) {
                             put("imagenDataUrl", dataUrl)
@@ -111,6 +118,14 @@ object TallerBackupSerializer {
                         } else {
                             put("fechaConcretadoMillis", JSONObject.NULL)
                         }
+                        if (ped.fechaEntregaMillis != null) {
+                            put("fechaEntregaMillis", ped.fechaEntregaMillis)
+                        } else {
+                            put("fechaEntregaMillis", JSONObject.NULL)
+                        }
+                        put("etapaProduccion", ped.etapaProduccion)
+                        put("metodoEntrega", ped.metodoEntrega)
+                        put("direccionEntrega", ped.direccionEntrega)
                     })
                 }
             })
@@ -124,11 +139,26 @@ object TallerBackupSerializer {
                         put("cantidad", item.cantidad)
                         put("precioUnitario", item.precioUnitario)
                         put("costoMaterialUnitario", item.costoMaterialUnitario)
+                        put("variante", item.variante)
+                    })
+                }
+            })
+            put("gastos", JSONArray().apply {
+                payload.gastos.forEach { g ->
+                    put(JSONObject().apply {
+                        put("id", g.id)
+                        put("concepto", g.concepto)
+                        put("categoria", g.categoria)
+                        put("monto", g.monto)
+                        put("fechaMillis", g.fechaMillis)
                     })
                 }
             })
             if (payload.metodosCobro != null) {
                 put("metodosCobro", JSONObject(MetodosCobroSerializer.toJsonString(payload.metodosCobro)))
+            }
+            if (payload.opcionesCatalogo != null) {
+                put("opcionesCatalogo", JSONObject(OpcionesCatalogoSerializer.toJsonString(payload.opcionesCatalogo)))
             }
         }
         return root.toString(2)
@@ -149,8 +179,8 @@ object TallerBackupSerializer {
             val latBackup = configObj?.optDouble("latitudTaller", Double.NaN)?.takeIf { it.isFinite() }
             val lngBackup = configObj?.optDouble("longitudTaller", Double.NaN)?.takeIf { it.isFinite() }
             val config = TallerConfig(
-                nombreTaller = configObj?.optString("nombreTaller", "SuiteAtelier")
-                    ?.takeIf { it.isNotBlank() } ?: "SuiteAtelier",
+                nombreTaller = configObj?.optString("nombreTaller", "Giulia Modisteria")
+                    ?.takeIf { it.isNotBlank() } ?: "Giulia Modisteria",
                 simboloMoneda = configObj?.optString("simboloMoneda", "$")
                     ?.takeIf { it.isNotBlank() } ?: "$",
                 latitudTaller = latBackup,
@@ -175,7 +205,8 @@ object TallerBackupSerializer {
                             unidad = o.getString("unidad"),
                             costoUnitario = o.getDouble("costoUnitario"),
                             cantidadDisponible = o.getDouble("cantidadDisponible"),
-                            imagenPath = o.optString("imagenPath", "")
+                            imagenPath = o.optString("imagenPath", ""),
+                            stockMinimo = o.optDouble("stockMinimo", 2.0).takeIf { it.isFinite() && it >= 0.0 } ?: 2.0
                         )
                     )
                 }
@@ -234,6 +265,11 @@ object TallerBackupSerializer {
                     } else {
                         o.optLong("fechaConcretadoMillis")
                     }
+                    val fechaEntrega = if (!o.has("fechaEntregaMillis") || o.isNull("fechaEntregaMillis")) {
+                        null
+                    } else {
+                        o.optLong("fechaEntregaMillis")
+                    }
                     add(
                         PedidoEntity(
                             id = o.getInt("id"),
@@ -249,7 +285,12 @@ object TallerBackupSerializer {
                             totalCostoMateriales = o.getDouble("totalCostoMateriales"),
                             gananciaNeta = o.getDouble("gananciaNeta"),
                             fechaCreacionMillis = o.getLong("fechaCreacionMillis"),
-                            fechaConcretadoMillis = fechaConcretado
+                            fechaConcretadoMillis = fechaConcretado,
+                            fechaEntregaMillis = fechaEntrega,
+                            etapaProduccion = o.optString("etapaProduccion", if (o.getBoolean("pedidoListo")) "listo" else "en_espera")
+                                .ifBlank { if (o.getBoolean("pedidoListo")) "listo" else "en_espera" },
+                            metodoEntrega = o.optString("metodoEntrega", "retiro").ifBlank { "retiro" },
+                            direccionEntrega = o.optString("direccionEntrega", "")
                         )
                     )
                 }
@@ -271,7 +312,27 @@ object TallerBackupSerializer {
                                 nombreProducto = o.getString("nombreProducto"),
                                 cantidad = o.getInt("cantidad"),
                                 precioUnitario = o.getDouble("precioUnitario"),
-                                costoMaterialUnitario = o.getDouble("costoMaterialUnitario")
+                                costoMaterialUnitario = o.getDouble("costoMaterialUnitario"),
+                                variante = o.optString("variante", "")
+                            )
+                        )
+                    }
+                }
+            }
+
+            val tieneGastos = root.has("gastos") && !root.isNull("gastos")
+            val gastosArr = if (tieneGastos) root.optJSONArray("gastos") else null
+            val gastos = buildList {
+                if (gastosArr != null) {
+                    for (i in 0 until gastosArr.length()) {
+                        val o = gastosArr.getJSONObject(i)
+                        add(
+                            GastoEntity(
+                                id = o.getInt("id"),
+                                concepto = o.optString("concepto", "Gasto"),
+                                categoria = o.optString("categoria", "Otros"),
+                                monto = o.optDouble("monto", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+                                fechaMillis = o.optLong("fechaMillis", System.currentTimeMillis())
                             )
                         )
                     }
@@ -280,6 +341,9 @@ object TallerBackupSerializer {
 
             val metodosCobro = root.optJSONObject("metodosCobro")?.let { obj ->
                 MetodosCobroSerializer.fromJsonString(obj.toString()).getOrNull()
+            }
+            val opcionesCatalogo = root.optJSONObject("opcionesCatalogo")?.let { obj ->
+                OpcionesCatalogoSerializer.fromJsonString(obj.toString()).getOrNull()
             }
 
             TallerBackupPayload(
@@ -293,7 +357,10 @@ object TallerBackupSerializer {
                 pedidoItems = pedidoItems,
                 metodosCobro = metodosCobro,
                 materialImagesBase64 = materialImages,
-                productoImagesBase64 = productoImages
+                productoImagesBase64 = productoImages,
+                gastos = gastos,
+                incluyeGastos = tieneGastos,
+                opcionesCatalogo = opcionesCatalogo
             )
         }
     }

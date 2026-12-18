@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ProductoEntity::class,
         RecetaItemEntity::class,
         PedidoEntity::class,
-        PedidoItemEntity::class
+        PedidoItemEntity::class,
+        GastoEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class TallerDatabase : RoomDatabase() {
@@ -57,6 +58,43 @@ abstract class TallerDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE materiales ADD COLUMN stockMinimo REAL NOT NULL DEFAULT 2.0"
+                )
+                db.execSQL(
+                    "ALTER TABLE pedidos ADD COLUMN fechaEntregaMillis INTEGER"
+                )
+                db.execSQL(
+                    "ALTER TABLE pedidos ADD COLUMN etapaProduccion TEXT NOT NULL DEFAULT 'en_espera'"
+                )
+                db.execSQL(
+                    "UPDATE pedidos SET etapaProduccion = 'listo' WHERE pedidoListo = 1"
+                )
+                db.execSQL(
+                    "ALTER TABLE pedidos ADD COLUMN metodoEntrega TEXT NOT NULL DEFAULT 'retiro'"
+                )
+                db.execSQL(
+                    "ALTER TABLE pedidos ADD COLUMN direccionEntrega TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "ALTER TABLE pedido_items ADD COLUMN variante TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `gastos` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `concepto` TEXT NOT NULL,
+                        `categoria` TEXT NOT NULL,
+                        `monto` REAL NOT NULL,
+                        `fechaMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun obtenerInstancia(context: Context): TallerDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instancia = Room.databaseBuilder(
@@ -64,7 +102,13 @@ abstract class TallerDatabase : RoomDatabase() {
                     TallerDatabase::class.java,
                     "taller_corbatines_tirantes_v2.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
+                    )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                 INSTANCE = instancia

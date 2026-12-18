@@ -671,7 +671,7 @@ class CloudBackupRepository(
         private const val SUB_PEDIDO_ITEMS = "pedido_items"
         private const val MAX_BATCH_OPS = 450
         private const val MAX_BATCH_BYTES = 4_000_000
-        private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
+        private const val DEFAULT_TALLER_NAME = "Giulia Modisteria"
         private const val DEFAULT_CURRENCY = "$"
     }
 }

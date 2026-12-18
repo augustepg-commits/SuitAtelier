@@ -69,26 +69,33 @@
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .site-header.header-hidden {
+      transform: translateY(-105%);
+      pointer-events: none;
     }
 
     .site-header-inner {
       max-width: 1220px;
       margin: 0 auto;
-      padding: 12px 20px;
+      padding: 7px 16px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px 20px;
+      gap: 6px 14px;
     }
 
     .brand-link {
       display: inline-flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       text-decoration: none;
       color: var(--text);
-      min-height: 44px;
+      min-height: 38px;
     }
 
     .brand-link:focus-visible {
@@ -98,8 +105,8 @@
     }
 
     .brand-monogram {
-      width: 44px;
-      height: 44px;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
       background: var(--primary);
       color: #FFFFFF;
@@ -110,8 +117,8 @@
     }
 
     .brand-monogram svg {
-      width: 28px;
-      height: 28px;
+      width: 22px;
+      height: 22px;
       fill: none;
       stroke: currentColor;
       stroke-width: 3;
@@ -122,41 +129,41 @@
     .brand-wordmark {
       display: flex;
       flex-direction: column;
-      line-height: 1.05;
+      line-height: 1.02;
     }
 
     .brand-name {
       font-family: var(--font-display);
-      font-size: 1.18rem;
+      font-size: 1.04rem;
       font-weight: 600;
-      letter-spacing: 0.16em;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
       color: var(--text);
     }
 
     .brand-sub {
-      font-size: 0.68rem;
+      font-size: 0.62rem;
       font-weight: 500;
-      letter-spacing: 0.22em;
+      letter-spacing: 0.2em;
       text-transform: uppercase;
       color: var(--text-muted);
-      margin-top: 2px;
+      margin-top: 1px;
     }
 
     .header-cta {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 44px;
-      padding: 10px 18px;
+      min-height: 38px;
+      padding: 7px 14px;
       border: none;
       border-radius: 4px;
       background: var(--primary);
       color: #FFFFFF;
       font-family: inherit;
-      font-size: 0.76rem;
+      font-size: 0.72rem;
       font-weight: 600;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.09em;
       text-transform: uppercase;
       text-decoration: none;
       cursor: pointer;
@@ -176,17 +183,17 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
-      gap: 4px 18px;
+      gap: 2px 14px;
       order: 3;
       width: 100%;
-      padding-top: 8px;
-      border-top: 1px solid rgba(209, 196, 186, 0.55);
+      padding-top: 4px;
+      border-top: 1px solid rgba(209, 196, 186, 0.5);
     }
 
     @media (min-width: 900px) {
       .site-header-inner {
         flex-wrap: nowrap;
-        height: 80px;
+        height: 58px;
         padding: 0 28px;
       }
 
@@ -195,7 +202,7 @@
         width: auto;
         padding-top: 0;
         border-top: none;
-        gap: 24px;
+        gap: 22px;
       }
     }
 
@@ -204,17 +211,17 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
-      padding: 8px 6px;
-      min-height: 44px;
+      gap: 4px;
+      padding: 4px 6px;
+      min-height: 36px;
       border: none;
       background: transparent;
       color: var(--text-muted);
       text-decoration: none;
       font-family: inherit;
-      font-size: 0.76rem;
+      font-size: 0.73rem;
       font-weight: 600;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.09em;
       text-transform: uppercase;
       cursor: pointer;
       transition: color 0.15s ease;
@@ -1024,6 +1031,71 @@
       font-size: 1.15rem;
       font-weight: 700;
       color: var(--primary);
+    }
+
+    .variant-panel {
+      margin-top: 4px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .variant-group-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+    }
+
+    .variant-chips-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .swatch-chip,
+    .variant-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border);
+      background: #FFFFFF;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background-color 0.14s ease;
+    }
+
+    .swatch-chip:hover,
+    .variant-chip:hover {
+      border-color: var(--primary);
+    }
+
+    .swatch-chip.active,
+    .variant-chip.active {
+      border-color: var(--primary);
+      background: var(--surface-alt);
+      color: var(--primary);
+    }
+
+    .swatch-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid rgba(0, 0, 0, 0.22);
+      display: inline-block;
+    }
+
+    .swatch-dot.light {
+      border-color: #8C857D;
     }
 
     .stepper {
@@ -2818,8 +2890,138 @@
         pagosMoviles: [],
         binance: null
       },
+      selectedVariants: new Map(),
+      catalogOptions: {
+        corbatines: [],
+        tirantes: [],
+        corbatas: [],
+        generos: ["Caballero", "Dama", "Niño", "Niña"],
+        pliegues: ["1 pliegue", "2 pliegues"]
+      },
       submitting: false,
     };
+
+    const CATALOG_COLORS = [
+      // Satinado
+      { id: "sat_negro", nombre: "Negro", acabado: "Satinado", hex: "#000000" },
+      { id: "sat_blanco", nombre: "Blanco", acabado: "Satinado", hex: "#FFFFFF" },
+      { id: "sat_rojo", nombre: "Rojo", acabado: "Satinado", hex: "#CC0009" },
+      { id: "sat_rojo_carmin", nombre: "Rojo carmín", acabado: "Satinado", hex: "#AD0313" },
+      { id: "sat_azul_marino", nombre: "Azul marino", acabado: "Satinado", hex: "#262A5B" },
+      { id: "sat_beige_dorado", nombre: "Beige dorado", acabado: "Satinado", hex: "#CBA57D" },
+      { id: "sat_azul_rey", nombre: "Azul rey", acabado: "Satinado", hex: "#0E3CE0" },
+      { id: "sat_terracota", nombre: "Terracota", acabado: "Satinado", hex: "#BC5818" },
+      { id: "sat_fucsia", nombre: "Fucsia", acabado: "Satinado", hex: "#F735A8" },
+      { id: "sat_gris_plata", nombre: "Gris plata", acabado: "Satinado", hex: "#B3B0AC" },
+      { id: "sat_naranja", nombre: "Naranja", acabado: "Satinado", hex: "#FF6600" },
+      { id: "sat_verde_esmeralda", nombre: "Verde esmeralda", acabado: "Satinado", hex: "#2D6628" },
+      { id: "sat_vinotinto", nombre: "Vinotinto", acabado: "Satinado", hex: "#8C072D" },
+      // Mate
+      { id: "mate_negro", nombre: "Negro mate", acabado: "Mate", hex: "#0A0A0A" },
+      { id: "mate_beige", nombre: "Beige mate", acabado: "Mate", hex: "#C9A47E" },
+      { id: "mate_rojo_frambuesa", nombre: "Rojo frambuesa", acabado: "Mate", hex: "#C80F2E" },
+      { id: "mate_vinotinto", nombre: "Vinotinto mate", acabado: "Mate", hex: "#852341" },
+      { id: "mate_verde_bosque", nombre: "Verde bosque", acabado: "Mate", hex: "#35563B" },
+      { id: "mate_azul_marino", nombre: "Azul marino mate", acabado: "Mate", hex: "#252D5E" },
+      // Brillante
+      { id: "bri_verde_salvia", nombre: "Verde salvia", acabado: "Brillante", hex: "#5D7B70" },
+      { id: "bri_lila", nombre: "Lila", acabado: "Brillante", hex: "#AE8CB4" },
+      { id: "bri_rosa_malva", nombre: "Rosa malva", acabado: "Brillante", hex: "#C27694" },
+      { id: "bri_azul_petroleo", nombre: "Azul petróleo", acabado: "Brillante", hex: "#2F6379" },
+      { id: "bri_vino", nombre: "Vino brillante", acabado: "Brillante", hex: "#951B3B" },
+      { id: "bri_marron_chocolate", nombre: "Marrón chocolate", acabado: "Brillante", hex: "#4F382F" },
+      { id: "bri_verde_lima", nombre: "Verde lima", acabado: "Brillante", hex: "#2FA800" },
+      { id: "bri_azul_cobalto", nombre: "Azul cobalto", acabado: "Brillante", hex: "#2940B5" },
+      { id: "bri_azul_ceruleo", nombre: "Azul cerúleo", acabado: "Brillante", hex: "#007FC2" }
+    ];
+    const ALL_COLOR_IDS = CATALOG_COLORS.map((c) => c.id);
+    const DEFAULT_TIRANTES_IDS = [
+      "sat_negro", "sat_blanco", "sat_rojo", "sat_azul_marino", "mate_beige",
+      "sat_azul_rey", "sat_fucsia", "sat_naranja", "sat_gris_plata", "sat_terracota",
+      "mate_verde_bosque", "mate_vinotinto", "bri_verde_salvia", "bri_lila",
+      "bri_rosa_malva", "bri_azul_petroleo", "bri_vino", "bri_marron_chocolate",
+      "bri_verde_lima", "bri_azul_cobalto", "bri_azul_ceruleo"
+    ];
+    const ALL_GENDERS = ["Caballero", "Dama", "Niño", "Niña"];
+    const ALL_PLEATS = ["1 pliegue", "2 pliegues"];
+
+    state.catalogOptions = {
+      corbatines: [...ALL_COLOR_IDS],
+      tirantes: [...DEFAULT_TIRANTES_IDS],
+      corbatas: [...ALL_COLOR_IDS],
+      generos: [...ALL_GENDERS],
+      pliegues: [...ALL_PLEATS]
+    };
+
+    function detectProductCategory(nombre) {
+      const s = String(nombre || "").trim().toLowerCase();
+      if (s.includes("corbatín") || s.includes("corbatin") || s.includes("pajarita") || s.includes("moño") || s.includes("mono")) {
+        return "corbatines";
+      }
+      if (s.includes("corbata")) return "corbatas";
+      if (s.includes("tirante")) return "tirantes";
+      return null;
+    }
+
+    function parseCatalogOptions(rawJson) {
+      const fallback = {
+        corbatines: [...ALL_COLOR_IDS],
+        tirantes: [...DEFAULT_TIRANTES_IDS],
+        corbatas: [...ALL_COLOR_IDS],
+        generos: [...ALL_GENDERS],
+        pliegues: [...ALL_PLEATS]
+      };
+      if (!rawJson || typeof rawJson !== "string") return fallback;
+      try {
+        const obj = JSON.parse(rawJson);
+        const pick = (arr, allowed, fb) =>
+          Array.isArray(arr) ? arr.map((x) => String(x || "").trim()).filter((x) => allowed.includes(x)) : fb;
+        return {
+          corbatines: pick(obj.corbatines, ALL_COLOR_IDS, fallback.corbatines),
+          tirantes: pick(obj.tirantes, ALL_COLOR_IDS, fallback.tirantes),
+          corbatas: pick(obj.corbatas, ALL_COLOR_IDS, fallback.corbatas),
+          generos: pick(obj.generos, ALL_GENDERS, fallback.generos),
+          pliegues: pick(obj.pliegues, ALL_PLEATS, fallback.pliegues)
+        };
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function getEnabledColorsForCategory(cat) {
+      if (!cat) return [];
+      const activeIds = new Set(state.catalogOptions[cat] || []);
+      return CATALOG_COLORS.filter((c) => activeIds.has(c.id));
+    }
+
+    function getSelectedVariantObj(localId) {
+      return state.selectedVariants.get(localId) || { colorId: "", genero: "", pliegue: "" };
+    }
+
+    function setVariantField(localId, field, value) {
+      const cur = { ...getSelectedVariantObj(localId) };
+      cur[field] = cur[field] === value ? "" : value;
+      state.selectedVariants.set(localId, cur);
+      renderCatalog();
+      renderCart();
+    }
+
+    function formatItemVariantParts(product) {
+      const sel = getSelectedVariantObj(product.localId);
+      const cat = detectProductCategory(product.nombre);
+      const parts = [];
+      if (cat && sel.colorId) {
+        const colorObj = getEnabledColorsForCategory(cat).find((c) => c.id === sel.colorId);
+        if (colorObj) parts.push(`${colorObj.nombre} (${colorObj.acabado})`);
+      }
+      if (sel.genero && state.catalogOptions.generos.includes(sel.genero)) {
+        parts.push(sel.genero);
+      }
+      if (cat === "corbatines" && sel.pliegue && state.catalogOptions.pliegues.includes(sel.pliegue)) {
+        parts.push(sel.pliegue);
+      }
+      return parts;
+    }
 
     const el = {
       storeTitle: document.getElementById("store-title"),
@@ -3300,6 +3502,88 @@
         stepper.append(minusBtn, countSpan, plusBtn);
         footer.append(price, stepper);
         card.append(main, footer);
+
+        if (qty > 0) {
+          const cat = detectProductCategory(product.nombre);
+          const enabledColors = getEnabledColorsForCategory(cat);
+          const enabledGenders = state.catalogOptions.generos || [];
+          const enabledPleats = cat === "corbatines" ? (state.catalogOptions.pliegues || []) : [];
+          const currentSel = getSelectedVariantObj(product.localId);
+
+          if (enabledColors.length > 0 || enabledGenders.length > 0 || enabledPleats.length > 0) {
+            const panel = document.createElement("div");
+            panel.className = "variant-panel";
+
+            if (cat && enabledColors.length > 0) {
+              const label = document.createElement("p");
+              label.className = "variant-group-label";
+              label.textContent = "Colores disponibles";
+              panel.appendChild(label);
+
+              const wrap = document.createElement("div");
+              wrap.className = "variant-chips-wrap";
+              for (const color of enabledColors) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = currentSel.colorId === color.id ? "swatch-chip active" : "swatch-chip";
+                btn.setAttribute("aria-pressed", currentSel.colorId === color.id ? "true" : "false");
+                const dot = document.createElement("span");
+                dot.className = color.hex.toUpperCase() === "#FFFFFF" ? "swatch-dot light" : "swatch-dot";
+                dot.style.backgroundColor = color.hex;
+                const txt = document.createElement("span");
+                txt.textContent = color.nombre;
+                btn.append(dot, txt);
+                btn.title = `${color.nombre} (${color.acabado})`;
+                btn.addEventListener("click", () => setVariantField(product.localId, "colorId", color.id));
+                wrap.appendChild(btn);
+              }
+              panel.appendChild(wrap);
+            }
+
+            if (enabledGenders.length > 0) {
+              const label = document.createElement("p");
+              label.className = "variant-group-label";
+              label.textContent = "Público";
+              panel.appendChild(label);
+
+              const wrap = document.createElement("div");
+              wrap.className = "variant-chips-wrap";
+              for (const gen of enabledGenders) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = currentSel.genero === gen ? "variant-chip active" : "variant-chip";
+                btn.setAttribute("aria-pressed", currentSel.genero === gen ? "true" : "false");
+                btn.textContent = gen;
+                btn.addEventListener("click", () => setVariantField(product.localId, "genero", gen));
+                wrap.appendChild(btn);
+              }
+              panel.appendChild(wrap);
+            }
+
+            if (enabledPleats.length > 0) {
+              const label = document.createElement("p");
+              label.className = "variant-group-label";
+              label.textContent = "Pliegue";
+              panel.appendChild(label);
+
+              const wrap = document.createElement("div");
+              wrap.className = "variant-chips-wrap";
+              for (const pliegue of enabledPleats) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = currentSel.pliegue === pliegue ? "variant-chip active" : "variant-chip";
+                btn.setAttribute("aria-pressed", currentSel.pliegue === pliegue ? "true" : "false");
+                btn.textContent = pliegue;
+                btn.addEventListener("click", () => setVariantField(product.localId, "pliegue", pliegue));
+                wrap.appendChild(btn);
+              }
+              panel.appendChild(wrap);
+            }
+
+            card.appendChild(panel);
+          }
+        }
+
         el.catalogGrid.appendChild(card);
       }
     }
@@ -4235,7 +4519,15 @@
         const row = document.createElement("div");
         row.className = "summary-row";
         const left = document.createElement("span");
-        const label = product.genero ? `${product.nombre} (${product.genero})` : product.nombre;
+        const variantParts = formatItemVariantParts(product);
+        const baseParts = [];
+        if (product.genero && !variantParts.includes(product.genero)) {
+          baseParts.push(product.genero);
+        }
+        const metaParts = [...baseParts, ...variantParts];
+        const label = metaParts.length > 0
+          ? `${product.nombre} (${metaParts.join(" • ")})`
+          : product.nombre;
         left.textContent = `${qty} × ${label}`;
         const right = document.createElement("strong");
         right.textContent = formatMoney(qty * product.precioVenta);
@@ -4492,6 +4784,7 @@
               }
             : null
         };
+        state.catalogOptions = parseCatalogOptions(storeData.opcionesCatalogoJson);
         renderRateBar();
         fetchLiveBcvEuroRate(false);
 
@@ -4545,6 +4838,7 @@
 
     el.newOrderBtn.addEventListener("click", () => {
       state.cart.clear();
+      state.selectedVariants.clear();
       el.clientNotes.value = "";
       el.paymentRefInput.value = "";
       state.abonoUsdInput = "";
@@ -4742,14 +5036,23 @@
       renderCart();
 
       try {
-        const itemsPayload = selected.map(({ product, qty }) => ({
-          productoId: product.localId,
-          nombreProducto: product.genero
-            ? `${product.nombre} (${product.genero})`
-            : product.nombre,
-          cantidad: qty,
-          precioUnitario: product.precioVenta,
-        }));
+        const itemsPayload = selected.map(({ product, qty }) => {
+          const variantParts = formatItemVariantParts(product);
+          const baseParts = [];
+          if (product.genero && !variantParts.includes(product.genero)) {
+            baseParts.push(product.genero);
+          }
+          const metaParts = [...baseParts, ...variantParts];
+          const nombreConOpciones = metaParts.length > 0
+            ? `${product.nombre} (${metaParts.join(" • ")})`
+            : product.nombre;
+          return {
+            productoId: product.localId,
+            nombreProducto: nombreConOpciones.slice(0, 200),
+            cantidad: qty,
+            precioUnitario: product.precioVenta,
+          };
+        });
 
         const orderId = generateOrderId();
         const orderPayload = {
@@ -5258,6 +5561,43 @@
       });
     }
 
+    function setupAutoHideHeader() {
+      const header = document.querySelector(".site-header");
+      const dropdown = document.getElementById("productos-dropdown");
+      if (!header) return;
+
+      let lastScrollY = window.scrollY || 0;
+      let ticking = false;
+
+      function update() {
+        ticking = false;
+        const currentY = Math.max(0, window.scrollY || 0);
+        const menuOpen = dropdown && !dropdown.classList.contains("hidden");
+        const delta = currentY - lastScrollY;
+
+        if (menuOpen || currentY <= 72) {
+          header.classList.remove("header-hidden");
+        } else if (delta > 8) {
+          header.classList.add("header-hidden");
+        } else if (delta < -6) {
+          header.classList.remove("header-hidden");
+        }
+
+        lastScrollY = currentY;
+      }
+
+      window.addEventListener("scroll", () => {
+        if (!ticking) {
+          ticking = true;
+          window.requestAnimationFrame(update);
+        }
+      }, { passive: true });
+
+      header.addEventListener("focusin", () => {
+        header.classList.remove("header-hidden");
+      });
+    }
+
     setupPhoneCountrySelector();
     setupCourierSelector();
     setupDeliverySelector();
@@ -5266,6 +5606,7 @@
     const productosCtrl = setupProductosMenuAndGallery(galleryLightbox);
     setupHeroAndSeals(productosCtrl);
     setupClientesLightbox(galleryLightbox);
+    setupAutoHideHeader();
     init();
   </script>
 </body>

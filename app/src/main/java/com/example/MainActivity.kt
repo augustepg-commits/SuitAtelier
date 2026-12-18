@@ -40,23 +40,25 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Checkroom
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -71,6 +73,11 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -123,6 +130,7 @@ import com.example.ui.components.DialogoEditarPedido
 import com.example.ui.components.DialogoEditarProductoReceta
 import com.example.ui.components.DialogoNotasPedido
 import com.example.ui.components.DialogoReciboWhatsApp
+import com.example.ui.components.OpcionesCatalogoDialog
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ConfiguracionScreen
 import com.example.ui.screens.EstadisticasScreen
@@ -133,7 +141,6 @@ import com.example.ui.screens.RespaldoScreen
 import com.example.ui.screens.VentasConcretadasScreen
 import com.example.ui.theme.GiuliaTaupeBrand
 import com.example.ui.theme.StatusPendingRed
-import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.SuiteAtelierTheme
 import com.example.util.WorkshopLocationHelper
 import com.example.util.formatearFecha
@@ -327,7 +334,7 @@ fun AppTallerCorbatinesYTirantes(
             viewModel.capturarUbicacionActualTaller()
         } else {
             viewModel.reportarErrorMensaje(
-                "Activa el permiso de ubicación o pega las coordenadas / enlace de Google Maps manualmente."
+                "Activa el permiso de ubicación o pega las coordenadas / enlace de OpenStreetMap manualmente."
             )
         }
     }
@@ -385,7 +392,23 @@ fun AppTallerCorbatinesYTirantes(
     }
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var mostrarOpcionesCatalogo by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.snackbarEvent?.id) {
+        val event = uiState.snackbarEvent ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = event.message,
+            actionLabel = event.actionLabel,
+            duration = if (event.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed && event.undoDeletePending != null) {
+            val (pedido, items) = event.undoDeletePending
+            viewModel.deshacerEliminarPedido(pedido, items)
+        }
+        viewModel.consumirSnackbar(event.id)
+    }
 
     val navegarDesdeDrawer: (TallerDestination) -> Unit = { destino ->
         viewModel.seleccionarVista(destino)
@@ -406,7 +429,7 @@ fun AppTallerCorbatinesYTirantes(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_giulia_banner),
-                        contentDescription = "Logo SuiteAtelier",
+                        contentDescription = "Logo Giulia Modisteria",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
@@ -485,6 +508,18 @@ fun AppTallerCorbatinesYTirantes(
                     modifier = Modifier
                         .padding(horizontal = 12.dp)
                         .testTag("drawer_products_item")
+                )
+                NavigationDrawerItem(
+                    label = { Text("Colores y opciones") },
+                    icon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
+                    selected = false,
+                    onClick = {
+                        mostrarOpcionesCatalogo = true
+                        scope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("drawer_catalog_options_item")
                 )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp, horizontal = 16.dp))
@@ -625,6 +660,43 @@ fun AppTallerCorbatinesYTirantes(
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     contentWindowInsets = WindowInsets.safeDrawing,
+                    snackbarHost = {
+                        SnackbarHost(hostState = snackbarHostState) { data ->
+                            val isError = uiState.snackbarEvent?.isError == true
+                            Snackbar(
+                                snackbarData = data,
+                                containerColor = if (isError) {
+                                    MaterialTheme.colorScheme.errorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.inverseSurface
+                                },
+                                contentColor = if (isError) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.inverseOnSurface
+                                },
+                                actionColor = if (isError) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.inversePrimary
+                                }
+                            )
+                        }
+                    },
+                    floatingActionButton = {
+                        if (uiState.vistaActual == TallerDestination.PEDIDOS &&
+                            uiState.pedidosSubVista == PedidosSubVista.PENDIENTES
+                        ) {
+                            ExtendedFloatingActionButton(
+                                onClick = { viewModel.seleccionarSubVistaPedidos(PedidosSubVista.CREAR) },
+                                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                                text = { Text("Nuevo pedido") },
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.testTag("fab_new_order_button")
+                            )
+                        }
+                    },
                     topBar = {
                         TopAppBar(
                             colors = TopAppBarDefaults.topAppBarColors(
@@ -661,6 +733,23 @@ fun AppTallerCorbatinesYTirantes(
                                         imageVector = Icons.Rounded.Menu,
                                         contentDescription = "Abrir menú del taller"
                                     )
+                                }
+                            },
+                            actions = {
+                                if (uiState.vistaActual == TallerDestination.PEDIDOS &&
+                                    uiState.pedidosSubVista == PedidosSubVista.PENDIENTES
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            viewModel.seleccionarSubVistaPedidos(PedidosSubVista.PEDIDO_WEB)
+                                        },
+                                        modifier = Modifier.testTag("topbar_web_order_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Storefront,
+                                            contentDescription = "Pedido web"
+                                        )
+                                    }
                                 }
                             }
                         )
@@ -729,63 +818,23 @@ fun AppTallerCorbatinesYTirantes(
                             .fillMaxSize()
                             .padding(paddingInterno)
                     ) {
-                        Column(
+                        Box(
                             modifier = Modifier
                                 .widthIn(max = 680.dp)
-                                .fillMaxWidth()
+                                .fillMaxSize()
                                 .align(Alignment.TopCenter)
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Surface(
-                                color = if (uiState.esErrorMensaje) {
-                                    StatusPendingRedContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainer
-                                },
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("status_banner")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = if (uiState.esErrorMensaje) {
-                                            Icons.Rounded.ErrorOutline
-                                        } else {
-                                            Icons.Rounded.CheckCircleOutline
-                                        },
-                                        contentDescription = null,
-                                        tint = if (uiState.esErrorMensaje) {
-                                            StatusPendingRed
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = uiState.mensajeEstado,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (uiState.esErrorMensaje) {
-                                            StatusPendingRed
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
-                                    )
-                                }
-                            }
-
                             when (uiState.vistaActual) {
                                 TallerDestination.INVENTARIO -> InventarioScreen(
                                     materiales = uiState.materiales,
+                                    pedidosPendientes = uiState.pedidosPendientes,
+                                    todosLosItems = uiState.todosLosItems,
+                                    recetas = uiState.recetas,
+                                    nombreTaller = uiState.nombreTaller,
                                     moneda = uiState.simboloMoneda,
                                     onAgregarMaterial = viewModel::agregarMaterial,
-                                    onAbrirEditar = viewModel::abrirEditarMaterial
+                                    onAbrirEditar = viewModel::abrirEditarMaterial,
+                                    onFeedback = viewModel::reportarMensajeInfo
                                 )
 
                                 TallerDestination.PEDIDOS -> PedidosScreen(
@@ -794,19 +843,24 @@ fun AppTallerCorbatinesYTirantes(
                                     nombreTaller = uiState.nombreTaller,
                                     productos = uiState.productos,
                                     pedidosPendientes = uiState.pedidosPendientes,
+                                    ventasConcretadas = uiState.ventasConcretadas,
                                     todosLosItems = uiState.todosLosItems,
                                     moneda = uiState.simboloMoneda,
                                     metodosCobro = uiState.metodosCobro,
+                                    opcionesCatalogo = uiState.opcionesCatalogo,
                                     tieneUbicacionTaller = uiState.tieneUbicacionTaller,
                                     direccionTaller = uiState.direccionTaller,
                                     esModoInvitado = uiState.cloudState.esModoInvitado,
                                     webStoreState = uiState.webStoreState,
-                                    onCrearPedido = viewModel::crearPedido,
+                                    onCrearPedidoManual = viewModel::crearPedidoManual,
                                     onCambiarEstado = viewModel::cambiarEstadoPedido,
+                                    onCambiarEtapa = viewModel::cambiarEtapaProduccion,
+                                    onActualizarFechaEntrega = viewModel::actualizarFechaEntregaPedido,
                                     onMarcarPagoNoRecibido = viewModel::marcarPagoNoRecibido,
                                     onActualizarAbono = viewModel::actualizarAbonoPedido,
                                     onVerDetalle = viewModel::abrirDetallePedido,
                                     onEditarPedido = viewModel::abrirEditarPedido,
+                                    onEliminarPedido = viewModel::eliminarPedidoPendiente,
                                     onAbrirNotas = viewModel::abrirNotasPedido,
                                     onEnviarWhatsApp = viewModel::abrirWhatsAppPedido,
                                     onToggleCatalogoWeb = viewModel::toggleCatalogoWeb,
@@ -819,6 +873,7 @@ fun AppTallerCorbatinesYTirantes(
                                     onAbrirConfigCobros = {
                                         viewModel.seleccionarVista(TallerDestination.CONFIGURACION)
                                     },
+                                    onAbrirOpcionesCatalogo = { mostrarOpcionesCatalogo = true },
                                     notificacionesActivas = notificacionesActivas,
                                     onActivarNotificaciones = activarNotificaciones,
                                     onMensajeInfo = viewModel::reportarMensajeInfo,
@@ -831,74 +886,97 @@ fun AppTallerCorbatinesYTirantes(
                                     recetas = uiState.recetas,
                                     moneda = uiState.simboloMoneda,
                                     onCrearProducto = viewModel::crearProducto,
-                                    onAbrirEditarProducto = viewModel::abrirEditarProducto
+                                    onAbrirEditarProducto = viewModel::abrirEditarProducto,
+                                    onAbrirOpcionesCatalogo = { mostrarOpcionesCatalogo = true }
                                 )
 
                                 TallerDestination.ESTADISTICAS -> EstadisticasScreen(
                                     ventasConcretadas = uiState.ventasConcretadas,
                                     todosLosItems = uiState.todosLosItems,
                                     moneda = uiState.simboloMoneda,
-                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                    nombreTaller = uiState.nombreTaller,
+                                    gastos = uiState.gastos,
+                                    onAgregarGasto = viewModel::agregarGasto,
+                                    onEliminarGasto = viewModel::eliminarGasto,
+                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) },
+                                    onFeedback = viewModel::reportarMensajeInfo
                                 )
 
                                 TallerDestination.VENTAS_CONCRETADAS -> VentasConcretadasScreen(
                                     ventasConcretadas = uiState.ventasConcretadas,
                                     moneda = uiState.simboloMoneda,
+                                    nombreTaller = uiState.nombreTaller,
+                                    gastos = uiState.gastos,
                                     onVerDetalle = viewModel::abrirDetallePedido,
                                     onEditarVenta = viewModel::abrirEditarPedido,
                                     onEliminarVenta = viewModel::eliminarPedidoPendiente,
-                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) },
+                                    onFeedback = viewModel::reportarMensajeInfo
                                 )
 
-                                TallerDestination.CONFIGURACION -> ConfiguracionScreen(
-                                    nombreActual = uiState.nombreTaller,
-                                    monedaActual = uiState.simboloMoneda,
-                                    latitudTaller = uiState.latitudTaller,
-                                    longitudTaller = uiState.longitudTaller,
-                                    direccionTaller = uiState.direccionTaller,
-                                    tieneUbicacionTaller = uiState.tieneUbicacionTaller,
-                                    obteniendoUbicacionTaller = uiState.obteniendoUbicacionTaller,
-                                    metodosCobro = uiState.metodosCobro,
-                                    consultandoTasaBcv = uiState.consultandoTasaBcv,
-                                    onGuardarConfig = viewModel::guardarConfiguracion,
-                                    onSolicitarGpsTaller = solicitarUbicacionGpsTaller,
-                                    onGuardarUbicacionTaller = viewModel::guardarUbicacionTallerManual,
-                                    onConsultarTasaEuroBcv = { viewModel.consultarTasaEuroBcv(silencioso = false) },
-                                    onGuardarTasaManual = viewModel::guardarTasaEuroBcvManual,
-                                    onGuardarCuentaNacional = viewModel::guardarCuentaNacional,
-                                    onEliminarCuentaNacional = viewModel::eliminarCuentaNacional,
-                                    onGuardarPagoMovil = viewModel::guardarPagoMovil,
-                                    onEliminarPagoMovil = viewModel::eliminarPagoMovil,
-                                    onGuardarBinance = viewModel::guardarBinance,
-                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
-                                )
+                                TallerDestination.CONFIGURACION -> Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    ConfiguracionScreen(
+                                        nombreActual = uiState.nombreTaller,
+                                        monedaActual = uiState.simboloMoneda,
+                                        latitudTaller = uiState.latitudTaller,
+                                        longitudTaller = uiState.longitudTaller,
+                                        direccionTaller = uiState.direccionTaller,
+                                        tieneUbicacionTaller = uiState.tieneUbicacionTaller,
+                                        obteniendoUbicacionTaller = uiState.obteniendoUbicacionTaller,
+                                        metodosCobro = uiState.metodosCobro,
+                                        consultandoTasaBcv = uiState.consultandoTasaBcv,
+                                        onGuardarConfig = viewModel::guardarConfiguracion,
+                                        onSolicitarGpsTaller = solicitarUbicacionGpsTaller,
+                                        onGuardarUbicacionTaller = viewModel::guardarUbicacionTallerManual,
+                                        onConsultarTasaEuroBcv = { viewModel.consultarTasaEuroBcv(silencioso = false) },
+                                        onGuardarTasaManual = viewModel::guardarTasaEuroBcvManual,
+                                        onGuardarCuentaNacional = viewModel::guardarCuentaNacional,
+                                        onEliminarCuentaNacional = viewModel::eliminarCuentaNacional,
+                                        onGuardarPagoMovil = viewModel::guardarPagoMovil,
+                                        onEliminarPagoMovil = viewModel::eliminarPagoMovil,
+                                        onGuardarBinance = viewModel::guardarBinance,
+                                        onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                    )
+                                }
 
-                                TallerDestination.RESPALDO -> RespaldoScreen(
-                                    cantidadMateriales = uiState.materiales.size,
-                                    cantidadProductos = uiState.productos.size,
-                                    cantidadPedidosPendientes = uiState.pedidosPendientes.size,
-                                    cantidadVentasConcretadas = uiState.ventasConcretadas.size,
-                                    ocupado = uiState.ocupadoRespaldo,
-                                    cloudState = uiState.cloudState,
-                                    respaldoPendienteConfirmar = uiState.respaldoPendienteConfirmar,
-                                    esRespaldoPendienteDeNube = uiState.esRespaldoPendienteDeNube,
-                                    sugerirNombreArchivo = viewModel::sugerirNombreArchivoRespaldo,
-                                    onToggleRespaldoAutomatico = viewModel::toggleRespaldoAutomatico,
-                                    onRespaldarEnNubeAhora = viewModel::respaldarEnNubeAhora,
-                                    onSolicitarRestaurarDesdeNube = viewModel::solicitarRestaurarDesdeNube,
-                                    onIniciarSesionGoogle = onIniciarSesionGoogle,
-                                    onCerrarSesion = onCerrarSesion,
-                                    onExportarAUri = viewModel::exportarRespaldoAUri,
-                                    onCompartirArchivo = viewModel::prepararCompartirRespaldo,
-                                    onCargarDesdeUri = viewModel::cargarRespaldoDesdeUri,
-                                    onConfirmarRestaurar = viewModel::confirmarRestaurarRespaldo,
-                                    onCancelarConfirmacion = viewModel::cancelarConfirmacionRespaldo,
-                                    onErrorLocal = viewModel::reportarErrorMensaje,
-                                    onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
-                                )
+                                TallerDestination.RESPALDO -> Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    RespaldoScreen(
+                                        cantidadMateriales = uiState.materiales.size,
+                                        cantidadProductos = uiState.productos.size,
+                                        cantidadPedidosPendientes = uiState.pedidosPendientes.size,
+                                        cantidadVentasConcretadas = uiState.ventasConcretadas.size,
+                                        ocupado = uiState.ocupadoRespaldo,
+                                        cloudState = uiState.cloudState,
+                                        respaldoPendienteConfirmar = uiState.respaldoPendienteConfirmar,
+                                        esRespaldoPendienteDeNube = uiState.esRespaldoPendienteDeNube,
+                                        sugerirNombreArchivo = viewModel::sugerirNombreArchivoRespaldo,
+                                        onToggleRespaldoAutomatico = viewModel::toggleRespaldoAutomatico,
+                                        onRespaldarEnNubeAhora = viewModel::respaldarEnNubeAhora,
+                                        onSolicitarRestaurarDesdeNube = viewModel::solicitarRestaurarDesdeNube,
+                                        onIniciarSesionGoogle = onIniciarSesionGoogle,
+                                        onCerrarSesion = onCerrarSesion,
+                                        onExportarAUri = viewModel::exportarRespaldoAUri,
+                                        onCompartirArchivo = viewModel::prepararCompartirRespaldo,
+                                        onCargarDesdeUri = viewModel::cargarRespaldoDesdeUri,
+                                        onConfirmarRestaurar = viewModel::confirmarRestaurarRespaldo,
+                                        onCancelarConfirmacion = viewModel::cancelarConfirmacionRespaldo,
+                                        onErrorLocal = viewModel::reportarErrorMensaje,
+                                        onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
+                                    )
+                                }
                             }
-
-                            Spacer(Modifier.height(8.dp))
                         }
                     }
                 }
@@ -969,7 +1047,7 @@ fun AppTallerCorbatinesYTirantes(
         DialogoEditarMaterial(
             material = editMaterialTarget,
             onCerrar = viewModel::cerrarEditarMaterial,
-            onGuardarCambios = { nuevoNombre, nuevaUnidad, nuevoCosto, nuevaCantidad, nuevaImagenUri, quitarImagen ->
+            onGuardarCambios = { nuevoNombre, nuevaUnidad, nuevoCosto, nuevaCantidad, nuevaImagenUri, quitarImagen, stockMinimo ->
                 viewModel.guardarMaterialEditado(
                     original = editMaterialTarget,
                     nuevoNombre = nuevoNombre,
@@ -977,12 +1055,24 @@ fun AppTallerCorbatinesYTirantes(
                     nuevoCosto = nuevoCosto,
                     nuevaCantidad = nuevaCantidad,
                     nuevaImagenUri = nuevaImagenUri,
-                    quitarImagen = quitarImagen
+                    quitarImagen = quitarImagen,
+                    nuevoStockMinimo = stockMinimo
                 )
             },
             onEliminar = {
                 viewModel.eliminarMaterial(editMaterialTarget)
             }
+        )
+    }
+
+    if (mostrarOpcionesCatalogo) {
+        OpcionesCatalogoDialog(
+            opciones = uiState.opcionesCatalogo,
+            onToggleColor = viewModel::toggleColorCategoria,
+            onSetTodosColores = viewModel::setTodosColoresCategoria,
+            onToggleGenero = viewModel::toggleGeneroCatalogo,
+            onTogglePliegue = viewModel::togglePliegueCatalogo,
+            onCerrar = { mostrarOpcionesCatalogo = false }
         )
     }
 

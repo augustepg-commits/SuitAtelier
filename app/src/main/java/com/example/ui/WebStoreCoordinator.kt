@@ -7,8 +7,10 @@ import com.example.data.local.WebOrderLineInput
 import com.example.data.remote.IncomingWebOrder
 import com.example.data.remote.WebStoreRepository
 import com.example.data.repository.MetodosCobroConfig
+import com.example.data.repository.OpcionesCatalogoConfig
 import com.example.data.repository.TallerConfig
 import com.example.data.repository.TallerRepository
+import com.example.data.repository.defaultOpcionesCatalogoConfig
 import com.example.notifications.WebOrderImportLock
 import com.example.util.UrlShortener
 import com.example.util.formatearNumero
@@ -349,8 +351,14 @@ class WebStoreCoordinator(
             if (isStopping || Firebase.auth.currentUser?.uid != currentUserId) return
             val config = repository.config.value
             val metodosCobro = repository.metodosCobro.value
+            val opcionesCatalogo = repository.opcionesCatalogo.value
             val productos = repository.obtenerProductosAhora()
-            val fpActual = fingerprintObjetivo ?: fingerprintDeCatalogo(config, productos, metodosCobro)
+            val fpActual = fingerprintObjetivo ?: fingerprintDeCatalogo(
+                config,
+                productos,
+                metodosCobro,
+                opcionesCatalogo
+            )
             if (!esManual && fpActual == ultimoFingerprintPublicado && ultimoEstadoPublicado == activa) {
                 return
             }
@@ -360,6 +368,7 @@ class WebStoreCoordinator(
                 expectedUid = currentUserId,
                 config = config,
                 metodosCobro = metodosCobro,
+                opcionesCatalogo = opcionesCatalogo,
                 productos = productos,
                 activa = activa
             )
@@ -531,7 +540,8 @@ class WebStoreCoordinator(
         fun fingerprintDeCatalogo(
             config: TallerConfig,
             productos: List<ProductoEntity>,
-            metodosCobro: MetodosCobroConfig = MetodosCobroConfig()
+            metodosCobro: MetodosCobroConfig = MetodosCobroConfig(),
+            opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig()
         ): Int {
             var hash = config.hashCode()
             val resumen = productos
@@ -544,6 +554,7 @@ class WebStoreCoordinator(
             hash = 31 * hash + if (metodosCobro.binanceActivoYValido) metodosCobro.binance.hashCode() else 0
             hash = 31 * hash + metodosCobro.tasaEuroBcvEfectiva.hashCode()
             hash = 31 * hash + metodosCobro.tasaEuroBcvActualizada.hashCode()
+            hash = 31 * hash + opcionesCatalogo.hashCode()
             return hash
         }
     }

@@ -28,8 +28,9 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Paid
@@ -39,12 +40,20 @@ import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,11 +88,17 @@ import com.example.ui.theme.StatusReadyGreen
 import com.example.ui.theme.StatusReadyGreenContainer
 import com.example.ui.theme.StatusWarningAmber
 import com.example.ui.theme.StatusWarningAmberContainer
+import com.example.util.EstadoFechaEntrega
+import com.example.util.EtapaProduccion
+import com.example.util.etiquetaFechaEntrega
+import com.example.util.evaluarUrgenciaEntrega
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
+import com.example.util.normalizarFechaDatePickerUtcALocal
 import com.example.util.parsearDecimal
 import kotlin.math.abs
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PedidoPendienteCard(
     pedido: PedidoEntity,
@@ -96,10 +111,16 @@ fun PedidoPendienteCard(
     onVerDetalle: (PedidoEntity) -> Unit,
     onEditarPedido: (PedidoEntity) -> Unit,
     onAbrirNotas: (PedidoEntity) -> Unit,
-    onEnviarWhatsApp: (PedidoEntity) -> Unit
+    onEnviarWhatsApp: (PedidoEntity) -> Unit,
+    onCambiarEtapa: (PedidoEntity, EtapaProduccion) -> Unit = { p, etapa ->
+        onCambiarEstado(p, etapa.esListo, p.pagoRecibido)
+    },
+    onActualizarFechaEntrega: (PedidoEntity, Long?) -> Unit = { _, _ -> },
+    onEliminarPedido: ((PedidoEntity) -> Unit)? = null
 ) {
     val paletteList = if (isSystemInDarkTheme()) PendingOrderDarkAccents else PendingOrderLightAccents
     val cardAccent = paletteList[abs(pedido.numeroPedido) % paletteList.size]
+    var mostrarDatePicker by remember(pedido.id) { mutableStateOf(false) }
 
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -156,22 +177,39 @@ fun PedidoPendienteCard(
                     )
                 }
 
-                OutlinedButton(
-                    onClick = { onEditarPedido(pedido) },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    border = BorderStroke(1.2.dp, cardAccent.accent.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("edit_order_button_${pedido.numeroPedido}")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = cardAccent.accent,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Editar", color = cardAccent.onHeader)
+                    if (onEliminarPedido != null) {
+                        IconButton(
+                            onClick = { onEliminarPedido(pedido) },
+                            modifier = Modifier.testTag("quick_delete_order_btn_${pedido.numeroPedido}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Eliminar pedido #${pedido.numeroPedido}",
+                                tint = StatusPendingRed
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { onEditarPedido(pedido) },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        border = BorderStroke(1.2.dp, cardAccent.accent.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("edit_order_button_${pedido.numeroPedido}")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = cardAccent.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Editar", color = cardAccent.onHeader)
+                    }
                 }
             }
 
@@ -190,26 +228,67 @@ fun PedidoPendienteCard(
                     color = cardAccent.onHeader
                 )
 
-                val esDelivery = pedido.notas.contains("Delivery", ignoreCase = true)
-                val esEnvioNacional = pedido.notas.contains("Envío nacional", ignoreCase = true) ||
+                val esDelivery = pedido.metodoEntrega.equals("delivery", ignoreCase = true) ||
+                    pedido.notas.contains("Delivery", ignoreCase = true)
+                val esEnvioNacional = pedido.metodoEntrega.equals("envio_nacional", ignoreCase = true) ||
+                    pedido.notas.contains("Envío nacional", ignoreCase = true) ||
                     pedido.notas.contains("Envio nacional", ignoreCase = true)
                 val esRetiro = !esDelivery && !esEnvioNacional &&
-                    pedido.notas.contains("Retiro en persona", ignoreCase = true)
+                    (pedido.metodoEntrega.equals("retiro", ignoreCase = true) ||
+                        pedido.notas.contains("Retiro en persona", ignoreCase = true))
                 val empresaEnvioLabel = when {
                     !esEnvioNacional -> ""
-                    pedido.notas.contains("MRW", ignoreCase = true) -> "MRW"
-                    pedido.notas.contains("Tealca", ignoreCase = true) -> "Tealca"
-                    pedido.notas.contains("Zoom", ignoreCase = true) -> "Zoom"
+                    pedido.direccionEntrega.contains("MRW", ignoreCase = true) || pedido.notas.contains("MRW", ignoreCase = true) -> "MRW"
+                    pedido.direccionEntrega.contains("Tealca", ignoreCase = true) || pedido.notas.contains("Tealca", ignoreCase = true) -> "Tealca"
+                    pedido.direccionEntrega.contains("Zoom", ignoreCase = true) || pedido.notas.contains("Zoom", ignoreCase = true) -> "Zoom"
                     else -> ""
                 }
                 val fabricacionInmediata = pedido.notas.contains("Fabricación inmediata", ignoreCase = true)
                 val esAbonadoBadge = !pedido.pagoRecibido && pedido.montoAbonado > 0.0
+                val urgenciaEntrega = evaluarUrgenciaEntrega(pedido.fechaEntregaMillis)
+                val textoFechaEntrega = etiquetaFechaEntrega(pedido.fechaEntregaMillis)
 
-                @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val (fechaBg, fechaFg) = when (urgenciaEntrega) {
+                        EstadoFechaEntrega.VENCIDO -> StatusPendingRedContainer to StatusPendingRed
+                        EstadoFechaEntrega.HOY -> StatusWarningAmberContainer to StatusWarningAmber
+                        EstadoFechaEntrega.PROXIMO -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.primary
+                        EstadoFechaEntrega.FUTURO -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                        EstadoFechaEntrega.SIN_FECHA -> MaterialTheme.colorScheme.surfaceContainerLow to MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Surface(
+                        color = fechaBg,
+                        shape = CircleShape,
+                        border = if (urgenciaEntrega == EstadoFechaEntrega.SIN_FECHA) {
+                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        } else null,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { mostrarDatePicker = true }
+                            .testTag("order_due_date_badge_${pedido.numeroPedido}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Event,
+                                contentDescription = "Cambiar fecha de entrega",
+                                tint = fechaFg,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (textoFechaEntrega.isNotEmpty()) textoFechaEntrega else "Fijar entrega",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = fechaFg
+                            )
+                        }
+                    }
                     if (esDelivery || esEnvioNacional || esRetiro) {
                         val badgeBg = when {
                             esDelivery -> StatusWarningAmberContainer
@@ -434,14 +513,25 @@ fun PedidoPendienteCard(
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
-                                        Text(
-                                            text = item.nombreProducto,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.nombreProducto,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (item.variante.isNotBlank()) {
+                                                Text(
+                                                    text = item.variante,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = cardAccent.accent,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
                                     Spacer(Modifier.width(8.dp))
                                     Text(
@@ -464,68 +554,54 @@ fun PedidoPendienteCard(
 
                 HorizontalDivider(color = cardAccent.border.copy(alpha = 0.4f))
 
-            Text(
-                text = "Estado del pedido",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val prepColor by animateColorAsState(
-                    targetValue = if (!pedido.pedidoListo) StatusPendingRed else MaterialTheme.colorScheme.surfaceContainer,
-                    label = "prepColor"
-                )
-                val listoColor by animateColorAsState(
-                    targetValue = if (pedido.pedidoListo) StatusReadyGreen else MaterialTheme.colorScheme.surfaceContainer,
-                    label = "listoColor"
-                )
-
-                Button(
-                    onClick = { onCambiarEstado(pedido, false, pedido.pagoRecibido) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = prepColor,
-                        contentColor = if (!pedido.pedidoListo) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("order_preparing_btn_${pedido.numeroPedido}")
-                ) {
-                    Icon(Icons.Rounded.HourglassTop, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
+                if (pedido.direccionEntrega.isNotBlank()) {
                     Text(
-                        text = "En preparación",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                        text = "📍 ${pedido.direccionEntrega}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Button(
-                    onClick = { onCambiarEstado(pedido, true, pedido.pagoRecibido) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = listoColor,
-                        contentColor = if (pedido.pedidoListo) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .testTag("order_ready_btn_${pedido.numeroPedido}")
+                val etapaActual = EtapaProduccion.fromKey(pedido.etapaProduccion, pedido.pedidoListo)
+                Text(
+                    text = "Etapa de producción",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "Pedido Listo",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    EtapaProduccion.entries.forEach { etapa ->
+                        val seleccionada = etapa == etapaActual
+                        val chipColor = when {
+                            seleccionada && etapa == EtapaProduccion.LISTO -> StatusReadyGreen
+                            seleccionada && etapa == EtapaProduccion.EN_CONFECCION -> MaterialTheme.colorScheme.primary
+                            seleccionada && etapa == EtapaProduccion.EN_CORTE -> StatusWarningAmber
+                            seleccionada -> StatusPendingRed
+                            else -> MaterialTheme.colorScheme.surfaceContainerLow
+                        }
+                        FilterChip(
+                            selected = seleccionada,
+                            onClick = { onCambiarEtapa(pedido, etapa) },
+                            label = {
+                                Text(
+                                    text = etapa.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (seleccionada) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = chipColor,
+                                selectedLabelColor = Color.White
+                            ),
+                            modifier = Modifier.testTag("order_stage_${etapa.key}_${pedido.numeroPedido}")
+                        )
+                    }
                 }
-            }
 
             val tieneAbonoActivo = !pedido.pagoRecibido && pedido.montoAbonado > 0.0
             val esPagoNoRecibido = !pedido.pagoRecibido && pedido.montoAbonado <= 0.0
@@ -811,6 +887,47 @@ fun PedidoPendienteCard(
                 }
             }
             }
+        }
+    }
+
+    if (mostrarDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = pedido.fechaEntregaMillis ?: System.currentTimeMillis()
+        )
+        DatePickerDialog(
+            onDismissRequest = { mostrarDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val utc = datePickerState.selectedDateMillis
+                        if (utc != null) {
+                            onActualizarFechaEntrega(pedido, normalizarFechaDatePickerUtcALocal(utc))
+                        }
+                        mostrarDatePicker = false
+                    }
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                Row {
+                    if (pedido.fechaEntregaMillis != null) {
+                        TextButton(
+                            onClick = {
+                                onActualizarFechaEntrega(pedido, null)
+                                mostrarDatePicker = false
+                            }
+                        ) {
+                            Text("Quitar", color = StatusPendingRed)
+                        }
+                    }
+                    TextButton(onClick = { mostrarDatePicker = false }) {
+                        Text("Cancelar")
+                    }
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }

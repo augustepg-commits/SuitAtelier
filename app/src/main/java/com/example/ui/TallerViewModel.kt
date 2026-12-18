@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.backup.TallerBackupPayload
+import com.example.data.local.GastoEntity
+import com.example.data.local.ManualOrderLineInput
 import com.example.data.local.MaterialEntity
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
@@ -13,12 +15,15 @@ import com.example.data.local.RecetaItemEntity
 import com.example.data.remote.CloudBackupRepository
 import com.example.data.remote.WebStoreRepository
 import com.example.data.repository.BinanceConfig
+import com.example.data.repository.CategoriaProducto
 import com.example.data.repository.CuentaNacionalConfig
 import com.example.data.repository.MetodosCobroConfig
+import com.example.data.repository.OpcionesCatalogoConfig
 import com.example.data.repository.PagoMovilConfig
 import com.example.data.repository.TallerConfig
 import com.example.data.repository.TallerRepository
 import com.example.data.repository.defaultMetodosCobroConfig
+import com.example.data.repository.defaultOpcionesCatalogoConfig
 import com.example.notifications.WebOrderNotificationHelper
 import com.example.notifications.WebOrdersSyncScheduler
 import com.example.util.BcvEuroRateService
@@ -52,11 +57,21 @@ enum class PedidosSubVista {
     PEDIDO_WEB
 }
 
+data class SnackbarEvent(
+    val id: Long,
+    val message: String,
+    val isError: Boolean = false,
+    val actionLabel: String? = null,
+    val undoDeletePending: Pair<PedidoEntity, List<PedidoItemEntity>>? = null
+)
+
 private data class LocalUiControlState(
     val vistaActual: TallerDestination = TallerDestination.PEDIDOS,
-    val pedidosSubVista: PedidosSubVista = PedidosSubVista.MENU,
+    val pedidosSubVista: PedidosSubVista = PedidosSubVista.PENDIENTES,
     val mensajeEstado: String = "Listo. Tus datos se respaldan en tu cuenta de Google.",
     val esErrorMensaje: Boolean = false,
+    val snackbarEvent: SnackbarEvent? = null,
+    val nextSnackbarId: Long = 1L,
     val materialAEditar: MaterialEntity? = null,
     val productoAEditar: ProductoEntity? = null,
     val recetaInicialEdicion: Map<Int, String> = emptyMap(),
@@ -72,7 +87,7 @@ private data class LocalUiControlState(
 )
 
 data class TallerUiState(
-    val nombreTaller: String = "SuiteAtelier",
+    val nombreTaller: String = "Giulia Modisteria",
     val simboloMoneda: String = "$",
     val latitudTaller: Double? = null,
     val longitudTaller: Double? = null,
@@ -80,6 +95,7 @@ data class TallerUiState(
     val tieneUbicacionTaller: Boolean = false,
     val obteniendoUbicacionTaller: Boolean = false,
     val metodosCobro: MetodosCobroConfig = defaultMetodosCobroConfig(),
+    val opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig(),
     val consultandoTasaBcv: Boolean = false,
     val materiales: List<MaterialEntity> = emptyList(),
     val productos: List<ProductoEntity> = emptyList(),
@@ -87,10 +103,12 @@ data class TallerUiState(
     val pedidosPendientes: List<PedidoEntity> = emptyList(),
     val ventasConcretadas: List<PedidoEntity> = emptyList(),
     val todosLosItems: List<PedidoItemEntity> = emptyList(),
+    val gastos: List<GastoEntity> = emptyList(),
     val vistaActual: TallerDestination = TallerDestination.PEDIDOS,
-    val pedidosSubVista: PedidosSubVista = PedidosSubVista.MENU,
+    val pedidosSubVista: PedidosSubVista = PedidosSubVista.PENDIENTES,
     val mensajeEstado: String = "Listo. Tus datos se respaldan en tu cuenta de Google.",
     val esErrorMensaje: Boolean = false,
+    val snackbarEvent: SnackbarEvent? = null,
     val materialAEditar: MaterialEntity? = null,
     val productoAEditar: ProductoEntity? = null,
     val recetaInicialEdicion: Map<Int, String> = emptyMap(),
@@ -139,9 +157,40 @@ class TallerViewModel(
     private val dataFlow2 = combine(
         repository.pedidosPendientes,
         repository.ventasConcretadas,
-        repository.todosLosItemsDePedidos
-    ) { pendientes, concretadas, items ->
-        DataSlice2(pendientes, concretadas, items)
+        repository.todosLosItemsDePedidos,
+        repository.gastos,
+        repository.opcionesCatalogo
+    ) { pendientes, concretadas, items, gastos, opcionesCatalogo ->
+        DataSlice2(pendientes, concretadas, items, gastos, opcionesCatalogo)
+    }
+
+    private fun emitirMensaje(
+        msg: String,
+        esError: Boolean = false,
+        actionLabel: String? = null,
+        undoDeletePending: Pair<PedidoEntity, List<PedidoItemEntity>>? = null
+    ) {
+        controlState.update { current ->
+            val id = current.nextSnackbarId
+            current.copy(
+                mensajeEstado = msg,
+                esErrorMensaje = esError,
+                nextSnackbarId = id + 1L,
+                snackbarEvent = SnackbarEvent(
+                    id = id,
+                    message = msg,
+                    isError = esError,
+                    actionLabel = actionLabel,
+                    undoDeletePending = undoDeletePending
+                )
+            )
+        }
+    }
+
+    fun consumirSnackbar(id: Long) {
+        controlState.update { current ->
+            if (current.snackbarEvent?.id == id) current.copy(snackbarEvent = null) else current
+        }
     }
 
     private val fingerprintFlow = combine(dataFlow1, dataFlow2) { d1, d2 ->
@@ -166,7 +215,7 @@ class TallerViewModel(
                 userEmail = userEmail,
                 fingerprintFlow = fingerprintFlow,
                 onStatusMessage = { msg, esError ->
-                    controlState.update { it.copy(mensajeEstado = msg, esErrorMensaje = esError) }
+                    emitirMensaje(msg, esError)
                 },
                 onCloudPayloadForRestore = { payload ->
                     controlState.update {
@@ -182,11 +231,15 @@ class TallerViewModel(
             null
         }
 
-    private val catalogFingerprintFlow = dataFlow1.map { d1 ->
+    private val catalogFingerprintFlow = combine(
+        dataFlow1,
+        repository.opcionesCatalogo
+    ) { d1, opcionesCatalogo ->
         WebStoreCoordinator.fingerprintDeCatalogo(
             config = d1.config,
             productos = d1.productos,
-            metodosCobro = d1.metodosCobro
+            metodosCobro = d1.metodosCobro,
+            opcionesCatalogo = opcionesCatalogo
         )
     }
 
@@ -208,7 +261,7 @@ class TallerViewModel(
                 defaultWebBaseUrl = defaultWebBaseUrl,
                 catalogFingerprintFlow = catalogFingerprintFlow,
                 onStatusMessage = { msg, esError ->
-                    controlState.update { it.copy(mensajeEstado = msg, esErrorMensaje = esError) }
+                    emitirMensaje(msg, esError)
                 },
                 onNewWebOrderImported = { order, pedido ->
                     WebOrderNotificationHelper.notificarNuevoPedidoWeb(
@@ -245,6 +298,7 @@ class TallerViewModel(
             tieneUbicacionTaller = d1.config.tieneUbicacionTaller,
             obteniendoUbicacionTaller = ctrl.obteniendoUbicacionTaller,
             metodosCobro = d1.metodosCobro,
+            opcionesCatalogo = d2.opcionesCatalogo,
             consultandoTasaBcv = ctrl.consultandoTasaBcv,
             materiales = d1.materiales,
             productos = d1.productos,
@@ -252,10 +306,12 @@ class TallerViewModel(
             pedidosPendientes = d2.pedidosPendientes,
             ventasConcretadas = d2.ventasConcretadas,
             todosLosItems = d2.todosLosItems,
+            gastos = d2.gastos,
             vistaActual = ctrl.vistaActual,
             pedidosSubVista = ctrl.pedidosSubVista,
             mensajeEstado = ctrl.mensajeEstado,
             esErrorMensaje = ctrl.esErrorMensaje,
+            snackbarEvent = ctrl.snackbarEvent,
             materialAEditar = ctrl.materialAEditar,
             productoAEditar = ctrl.productoAEditar,
             recetaInicialEdicion = ctrl.recetaInicialEdicion,
@@ -280,6 +336,7 @@ class TallerViewModel(
             direccionTaller = repository.config.value.direccionTaller,
             tieneUbicacionTaller = repository.config.value.tieneUbicacionTaller,
             metodosCobro = repository.metodosCobro.value,
+            opcionesCatalogo = repository.opcionesCatalogo.value,
             mensajeEstado = if (esModoInvitado) {
                 "Modo invitado. Todo se guarda en este teléfono."
             } else {
@@ -357,6 +414,28 @@ class TallerViewModel(
         webStoreCoordinator?.usarEnlaceCompleto()
     }
 
+    fun toggleColorCategoria(categoria: CategoriaProducto, colorId: String, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conColorToggled(categoria, colorId, activo))
+    }
+
+    fun setTodosColoresCategoria(categoria: CategoriaProducto, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conTodosColores(categoria, activo))
+        val accion = if (activo) "activados" else "desactivados"
+        emitirMensaje("Todos los colores de ${categoria.label} $accion.")
+    }
+
+    fun toggleGeneroCatalogo(genero: String, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conGeneroToggled(genero, activo))
+    }
+
+    fun togglePliegueCatalogo(pliegue: String, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conPliegueToggled(pliegue, activo))
+    }
+
     fun prepararCierreSesion() {
         WebOrdersSyncScheduler.syncSchedule(appContext, false)
         webStoreCoordinator?.detener()
@@ -374,7 +453,7 @@ class TallerViewModel(
             it.copy(
                 vistaActual = destino,
                 pedidosSubVista = if (destino == TallerDestination.PEDIDOS) {
-                    PedidosSubVista.MENU
+                    PedidosSubVista.PENDIENTES
                 } else {
                     it.pedidosSubVista
                 }
@@ -400,7 +479,8 @@ class TallerViewModel(
         unidad: String,
         costo: Double,
         cantidad: Double,
-        imagenUri: Uri?
+        imagenUri: Uri?,
+        stockMinimo: Double = 2.0
     ) {
         viewModelScope.launch {
             val imagenPath = if (imagenUri != null) {
@@ -408,13 +488,8 @@ class TallerViewModel(
             } else {
                 ""
             }
-            repository.agregarMaterial(nombre, unidad, costo, cantidad, imagenPath)
-            controlState.update {
-                it.copy(
-                    mensajeEstado = "Material '${nombre.trim()}' agregado al inventario.",
-                    esErrorMensaje = false
-                )
-            }
+            repository.agregarMaterial(nombre, unidad, costo, cantidad, imagenPath, stockMinimo)
+            emitirMensaje("Material '${nombre.trim()}' agregado al inventario.")
         }
     }
 
@@ -433,7 +508,8 @@ class TallerViewModel(
         nuevoCosto: Double,
         nuevaCantidad: Double,
         nuevaImagenUri: Uri?,
-        quitarImagen: Boolean
+        quitarImagen: Boolean,
+        nuevoStockMinimo: Double = original.stockMinimo
     ) {
         viewModelScope.launch {
             val nuevoImagenPath = when {
@@ -460,16 +536,12 @@ class TallerViewModel(
                     unidad = nuevaUnidad.trim().ifEmpty { "ud" },
                     costoUnitario = nuevoCosto,
                     cantidadDisponible = nuevaCantidad,
-                    imagenPath = nuevoImagenPath
+                    imagenPath = nuevoImagenPath,
+                    stockMinimo = nuevoStockMinimo.coerceAtLeast(0.0)
                 )
             )
-            controlState.update {
-                it.copy(
-                    materialAEditar = null,
-                    mensajeEstado = "Se actualizó '${nuevoNombre.trim()}' en el inventario.",
-                    esErrorMensaje = false
-                )
-            }
+            controlState.update { it.copy(materialAEditar = null) }
+            emitirMensaje("Se actualizó '${nuevoNombre.trim()}' en el inventario.")
         }
     }
 
@@ -477,17 +549,14 @@ class TallerViewModel(
         viewModelScope.launch {
             val recetasAfectadas = repository.eliminarMaterial(material.id)
             eliminarArchivoImagenSiExiste(material.imagenPath)
-            controlState.update {
-                it.copy(
-                    materialAEditar = null,
-                    mensajeEstado = if (recetasAfectadas > 0) {
-                        "Material '${material.nombre}' eliminado del inventario y retirado de $recetasAfectadas receta(s)."
-                    } else {
-                        "Material '${material.nombre}' eliminado del inventario."
-                    },
-                    esErrorMensaje = false
-                )
-            }
+            controlState.update { it.copy(materialAEditar = null) }
+            emitirMensaje(
+                if (recetasAfectadas > 0) {
+                    "Material '${material.nombre}' eliminado del inventario y retirado de $recetasAfectadas receta(s)."
+                } else {
+                    "Material '${material.nombre}' eliminado del inventario."
+                }
+            )
         }
     }
 
@@ -505,12 +574,7 @@ class TallerViewModel(
                 ""
             }
             repository.crearProductoConReceta(nombre, genero, precioVenta, itemsReceta, imagenPath)
-            controlState.update {
-                it.copy(
-                    mensajeEstado = "Producto '${nombre.trim()}' guardado con su receta.",
-                    esErrorMensaje = false
-                )
-            }
+            emitirMensaje("Producto '${nombre.trim()}' guardado con su receta.")
         }
     }
 
@@ -569,13 +633,8 @@ class TallerViewModel(
                 itemsReceta = itemsReceta,
                 nuevoImagenPath = nuevoImagenPath
             )
-            controlState.update {
-                it.copy(
-                    productoAEditar = null,
-                    mensajeEstado = "Se actualizó la receta de '${nuevoNombre.trim()}'.",
-                    esErrorMensaje = false
-                )
-            }
+            controlState.update { it.copy(productoAEditar = null) }
+            emitirMensaje("Se actualizó la receta de '${nuevoNombre.trim()}'.")
         }
     }
 
@@ -583,13 +642,8 @@ class TallerViewModel(
         viewModelScope.launch {
             repository.eliminarProductoConReceta(producto.id)
             eliminarArchivoImagenSiExiste(producto.imagenPath)
-            controlState.update {
-                it.copy(
-                    productoAEditar = null,
-                    mensajeEstado = "Se eliminó '${producto.nombre} (${producto.genero})' y su receta.",
-                    esErrorMensaje = false
-                )
-            }
+            controlState.update { it.copy(productoAEditar = null) }
+            emitirMensaje("Se eliminó '${producto.nombre} (${producto.genero})' y su receta.")
         }
     }
 
@@ -598,23 +652,85 @@ class TallerViewModel(
         clienteTelefono: String,
         itemsSeleccionados: List<Pair<ProductoEntity, Int>>
     ) {
+        crearPedidoManual(
+            clienteNombre = clienteNombre,
+            clienteTelefono = clienteTelefono,
+            itemsSeleccionados = itemsSeleccionados.map { (p, c) -> ManualOrderLineInput(p, c) },
+            onSuccess = {}
+        )
+    }
+
+    fun crearPedidoManual(
+        clienteNombre: String,
+        clienteTelefono: String,
+        itemsSeleccionados: List<ManualOrderLineInput>,
+        notas: String = "",
+        fechaEntregaMillis: Long? = null,
+        metodoEntrega: String = "retiro",
+        direccionEntrega: String = "",
+        montoAbonado: Double = 0.0,
+        pagoRecibido: Boolean = false,
+        descuentoMonto: Double = 0.0,
+        onSuccess: () -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val res = repository.crearPedido(clienteNombre, clienteTelefono, itemsSeleccionados)
+            val res = repository.crearPedidoManual(
+                clienteNombre = clienteNombre,
+                clienteTelefono = clienteTelefono,
+                itemsSeleccionados = itemsSeleccionados,
+                notas = notas,
+                fechaEntregaMillis = fechaEntregaMillis,
+                metodoEntrega = metodoEntrega,
+                direccionEntrega = direccionEntrega,
+                montoAbonado = montoAbonado,
+                pagoRecibido = pagoRecibido,
+                descuentoMonto = descuentoMonto
+            )
             res.onSuccess { ped ->
-                controlState.update {
-                    it.copy(
-                        mensajeEstado = "Pedido #${ped.numeroPedido} creado para ${ped.clienteNombre}.",
-                        esErrorMensaje = false
-                    )
-                }
+                onSuccess()
+                controlState.update { it.copy(pedidosSubVista = PedidosSubVista.PENDIENTES) }
+                emitirMensaje("Pedido #${ped.numeroPedido} creado para ${ped.clienteNombre}.")
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        mensajeEstado = err.message ?: "No se pudo crear el pedido.",
-                        esErrorMensaje = true
-                    )
-                }
+                emitirMensaje(err.message ?: "No se pudo crear el pedido.", esError = true)
             }
+        }
+    }
+
+    fun cambiarEtapaProduccion(pedido: PedidoEntity, etapa: com.example.util.EtapaProduccion) {
+        viewModelScope.launch {
+            if (etapa.esListo && pedido.pagoRecibido && !pedido.concretado) {
+                cambiarEstadoPedido(pedido, listo = true, pagado = true)
+            } else {
+                repository.actualizarEtapaProduccion(pedido.id, etapa.key, etapa.esListo)
+                emitirMensaje("Pedido #${pedido.numeroPedido}: ${etapa.label}.")
+            }
+        }
+    }
+
+    fun actualizarFechaEntregaPedido(pedido: PedidoEntity, fechaMillis: Long?) {
+        viewModelScope.launch {
+            repository.actualizarFechaEntrega(pedido.id, fechaMillis)
+            emitirMensaje(
+                if (fechaMillis != null) {
+                    "Entrega del Pedido #${pedido.numeroPedido} fijada para ${com.example.util.formatearFechaCorta(fechaMillis)}."
+                } else {
+                    "Se quitó la fecha de entrega del Pedido #${pedido.numeroPedido}."
+                }
+            )
+        }
+    }
+
+    fun agregarGasto(concepto: String, categoria: String, monto: Double) {
+        viewModelScope.launch {
+            repository.agregarGasto(concepto, categoria, monto)
+            emitirMensaje("Gasto '${concepto.trim()}' registrado.")
+        }
+    }
+
+    fun eliminarGasto(gasto: GastoEntity) {
+        viewModelScope.launch {
+            repository.eliminarGasto(gasto.id)
+            emitirMensaje("Gasto '${gasto.concepto}' eliminado.")
         }
     }
 
@@ -622,23 +738,15 @@ class TallerViewModel(
         viewModelScope.launch {
             val res = repository.cambiarEstadoPedido(pedido, listo, pagado)
             res.onSuccess { pasoAVentas ->
-                controlState.update {
-                    it.copy(
-                        mensajeEstado = if (pasoAVentas) {
-                            "¡Pedido #${pedido.numeroPedido} listo y pagado! Pasó a Ventas concretadas y se descontó el inventario."
-                        } else {
-                            "Estado actualizado para Pedido #${pedido.numeroPedido}."
-                        },
-                        esErrorMensaje = false
-                    )
-                }
+                emitirMensaje(
+                    if (pasoAVentas) {
+                        "¡Pedido #${pedido.numeroPedido} listo y pagado! Pasó a Ventas concretadas."
+                    } else {
+                        "Estado actualizado para Pedido #${pedido.numeroPedido}."
+                    }
+                )
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        mensajeEstado = err.message ?: "No se pudo completar el pedido.",
-                        esErrorMensaje = true
-                    )
-                }
+                emitirMensaje(err.message ?: "No se pudo completar el pedido.", esError = true)
             }
         }
     }
@@ -646,12 +754,7 @@ class TallerViewModel(
     fun marcarPagoNoRecibido(pedido: PedidoEntity) {
         viewModelScope.launch {
             repository.marcarPagoNoRecibido(pedido.id)
-            controlState.update {
-                it.copy(
-                    mensajeEstado = "Pago marcado como no recibido en Pedido #${pedido.numeroPedido}.",
-                    esErrorMensaje = false
-                )
-            }
+            emitirMensaje("Pago marcado como no recibido en Pedido #${pedido.numeroPedido}.")
         }
     }
 
@@ -673,17 +776,14 @@ class TallerViewModel(
         viewModelScope.launch {
             val limpio = notas.trim()
             repository.actualizarNotasPedido(pedido.id, limpio)
-            controlState.update {
-                it.copy(
-                    pedidoNotasTarget = null,
-                    mensajeEstado = if (limpio.isEmpty()) {
-                        "Nota eliminada del Pedido #${pedido.numeroPedido}."
-                    } else {
-                        "Nota guardada en Pedido #${pedido.numeroPedido}."
-                    },
-                    esErrorMensaje = false
-                )
-            }
+            controlState.update { it.copy(pedidoNotasTarget = null) }
+            emitirMensaje(
+                if (limpio.isEmpty()) {
+                    "Nota eliminada del Pedido #${pedido.numeroPedido}."
+                } else {
+                    "Nota guardada en Pedido #${pedido.numeroPedido}."
+                }
+            )
         }
     }
 
@@ -704,12 +804,7 @@ class TallerViewModel(
     }
 
     fun reportarMensajeInfo(mensaje: String) {
-        controlState.update {
-            it.copy(
-                mensajeEstado = mensaje,
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje(mensaje, esError = false)
     }
 
     fun abrirEditarPedido(pedido: PedidoEntity) {
@@ -733,24 +828,16 @@ class TallerViewModel(
                 repository.editarPedidoPendiente(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevosItems)
             }
             res.onSuccess {
-                controlState.update {
-                    it.copy(
-                        pedidoAEditar = null,
-                        mensajeEstado = if (pedidoOriginal.concretado) {
-                            "Venta #${pedidoOriginal.numeroPedido} actualizada."
-                        } else {
-                            "Pedido #${pedidoOriginal.numeroPedido} actualizado."
-                        },
-                        esErrorMensaje = false
-                    )
-                }
+                controlState.update { it.copy(pedidoAEditar = null) }
+                emitirMensaje(
+                    if (pedidoOriginal.concretado) {
+                        "Venta #${pedidoOriginal.numeroPedido} actualizada."
+                    } else {
+                        "Pedido #${pedidoOriginal.numeroPedido} actualizado."
+                    }
+                )
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        mensajeEstado = err.message ?: "Error al actualizar.",
-                        esErrorMensaje = true
-                    )
-                }
+                emitirMensaje(err.message ?: "Error al actualizar.", esError = true)
             }
         }
     }
@@ -759,44 +846,40 @@ class TallerViewModel(
         viewModelScope.launch {
             if (pedido.concretado) {
                 repository.eliminarVentaConcretada(pedido)
+                controlState.update { it.copy(pedidoAEditar = null) }
+                emitirMensaje("Venta #${pedido.numeroPedido} eliminada y materiales devueltos al inventario.")
             } else {
+                val itemsRespaldo = repository.obtenerItemsDePedidoAhora(pedido.id)
                 repository.eliminarPedidoPendiente(pedido.id)
-            }
-            controlState.update {
-                it.copy(
-                    pedidoAEditar = null,
-                    mensajeEstado = if (pedido.concretado) {
-                        "Venta #${pedido.numeroPedido} eliminada y materiales devueltos al inventario."
-                    } else {
-                        "Pedido #${pedido.numeroPedido} eliminado."
-                    },
-                    esErrorMensaje = false
+                controlState.update { it.copy(pedidoAEditar = null) }
+                emitirMensaje(
+                    msg = "Pedido #${pedido.numeroPedido} eliminado.",
+                    esError = false,
+                    actionLabel = "Deshacer",
+                    undoDeletePending = pedido to itemsRespaldo
                 )
             }
+        }
+    }
+
+    fun deshacerEliminarPedido(pedido: PedidoEntity, items: List<PedidoItemEntity>) {
+        viewModelScope.launch {
+            repository.restaurarPedidoEliminado(pedido, items)
+            emitirMensaje("Pedido #${pedido.numeroPedido} restaurado.")
         }
     }
 
     fun devolverVentaAPendientes(pedido: PedidoEntity) {
         viewModelScope.launch {
             repository.devolverVentaAPendientes(pedido)
-            controlState.update {
-                it.copy(
-                    pedidoAEditar = null,
-                    mensajeEstado = "Venta #${pedido.numeroPedido} devuelta a Pedidos pendientes e inventario restaurado.",
-                    esErrorMensaje = false
-                )
-            }
+            controlState.update { it.copy(pedidoAEditar = null) }
+            emitirMensaje("Venta #${pedido.numeroPedido} devuelta a Pedidos pendientes e inventario restaurado.")
         }
     }
 
     fun guardarConfiguracion(nuevoNombre: String, nuevaMoneda: String) {
         repository.guardarConfiguracion(nuevoNombre, nuevaMoneda)
-        controlState.update {
-            it.copy(
-                mensajeEstado = "Configuración guardada.",
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje("Configuración guardada.")
     }
 
     fun capturarUbicacionActualTaller() {
@@ -815,21 +898,11 @@ class TallerViewModel(
                     longitud = coords.longitud,
                     direccion = direccionResuelta
                 )
-                controlState.update {
-                    it.copy(
-                        obteniendoUbicacionTaller = false,
-                        mensajeEstado = "Ubicación GPS del taller guardada para calcular Delivery.",
-                        esErrorMensaje = false
-                    )
-                }
+                controlState.update { it.copy(obteniendoUbicacionTaller = false) }
+                emitirMensaje("Ubicación GPS del taller guardada para calcular Delivery.")
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        obteniendoUbicacionTaller = false,
-                        mensajeEstado = err.message ?: "No se pudo obtener la ubicación GPS actual.",
-                        esErrorMensaje = true
-                    )
-                }
+                controlState.update { it.copy(obteniendoUbicacionTaller = false) }
+                emitirMensaje(err.message ?: "No se pudo obtener la ubicación GPS actual.", esError = true)
             }
         }
     }
@@ -841,12 +914,7 @@ class TallerViewModel(
 
         if (dir.isEmpty() && raw.isEmpty()) {
             repository.guardarUbicacionTaller(null, null, "")
-            controlState.update {
-                it.copy(
-                    mensajeEstado = "Se eliminó la ubicación del taller.",
-                    esErrorMensaje = false
-                )
-            }
+            emitirMensaje("Se eliminó la ubicación del taller.")
             return
         }
 
@@ -874,25 +942,18 @@ class TallerViewModel(
                     longitud = resolvedCoords.longitud,
                     direccion = direccionFinal
                 )
-                controlState.update {
-                    it.copy(
-                        obteniendoUbicacionTaller = false,
-                        mensajeEstado = "Ubicación del taller guardada para calcular Delivery.",
-                        esErrorMensaje = false
-                    )
-                }
+                controlState.update { it.copy(obteniendoUbicacionTaller = false) }
+                emitirMensaje("Ubicación del taller guardada para calcular Delivery.")
             } else {
-                controlState.update {
-                    it.copy(
-                        obteniendoUbicacionTaller = false,
-                        mensajeEstado = if (raw.isNotEmpty()) {
-                            "No pudimos leer esas coordenadas. Pega el enlace largo de Google Maps (con @lat,lng) o escribe 'latitud, longitud'."
-                        } else {
-                            "No encontramos coordenadas para esa dirección. Usa el botón GPS o pega el enlace de Google Maps."
-                        },
-                        esErrorMensaje = true
-                    )
-                }
+                controlState.update { it.copy(obteniendoUbicacionTaller = false) }
+                emitirMensaje(
+                    if (raw.isNotEmpty()) {
+                        "No pudimos leer esas coordenadas. Pega el enlace de OpenStreetMap o escribe 'latitud, longitud'."
+                    } else {
+                        "No encontramos coordenadas para esa dirección. Usa el botón GPS o pega el enlace de OpenStreetMap."
+                    },
+                    esError = true
+                )
             }
         }
     }
@@ -904,27 +965,16 @@ class TallerViewModel(
             val res = BcvEuroRateService.obtenerTasaEuroBcv()
             res.onSuccess { quote ->
                 repository.actualizarTasaEuroBcvApi(quote.tasa, quote.fechaActualizacion)
-                controlState.update {
-                    it.copy(
-                        consultandoTasaBcv = false,
-                        mensajeEstado = if (silencioso) {
-                            it.mensajeEstado
-                        } else {
-                            "Tasa Euro BCV actualizada: ${formatearNumero(quote.tasa)} Bs."
-                        },
-                        esErrorMensaje = if (silencioso) it.esErrorMensaje else false
-                    )
+                controlState.update { it.copy(consultandoTasaBcv = false) }
+                if (!silencioso) {
+                    emitirMensaje("Tasa Euro BCV actualizada: ${formatearNumero(quote.tasa)} Bs.")
                 }
             }.onFailure {
-                controlState.update {
-                    it.copy(
-                        consultandoTasaBcv = false,
-                        mensajeEstado = if (silencioso) {
-                            it.mensajeEstado
-                        } else {
-                            "No se pudo consultar la tasa del Euro BCV. Verifica tu conexión o ingrésala manualmente."
-                        },
-                        esErrorMensaje = if (silencioso) it.esErrorMensaje else true
+                controlState.update { it.copy(consultandoTasaBcv = false) }
+                if (!silencioso) {
+                    emitirMensaje(
+                        "No se pudo consultar la tasa del Euro BCV. Verifica tu conexión o ingrésala manualmente.",
+                        esError = true
                     )
                 }
             }
@@ -933,66 +983,38 @@ class TallerViewModel(
 
     fun guardarTasaEuroBcvManual(tasa: Double) {
         repository.guardarTasaEuroBcvManual(tasa)
-        controlState.update {
-            it.copy(
-                mensajeEstado = if (tasa > 0.0) {
-                    "Tasa manual guardada: ${formatearNumero(tasa)} Bs."
-                } else {
-                    "Se activó el uso automático de la tasa Euro BCV."
-                },
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje(
+            if (tasa > 0.0) {
+                "Tasa manual guardada: ${formatearNumero(tasa)} Bs."
+            } else {
+                "Se activó el uso automático de la tasa Euro BCV."
+            }
+        )
     }
 
     fun guardarCuentaNacional(cuenta: CuentaNacionalConfig) {
         repository.guardarCuentaNacional(cuenta)
-        controlState.update {
-            it.copy(
-                mensajeEstado = "Cuenta nacional (${cuenta.banco}) guardada.",
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje("Cuenta nacional (${cuenta.banco}) guardada.")
     }
 
     fun eliminarCuentaNacional(id: String) {
         repository.eliminarCuentaNacional(id)
-        controlState.update {
-            it.copy(
-                mensajeEstado = "Cuenta nacional eliminada.",
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje("Cuenta nacional eliminada.")
     }
 
     fun guardarPagoMovil(cuenta: PagoMovilConfig) {
         repository.guardarPagoMovil(cuenta)
-        controlState.update {
-            it.copy(
-                mensajeEstado = "Pago móvil (${cuenta.banco}) guardado.",
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje("Pago móvil (${cuenta.banco}) guardado.")
     }
 
     fun eliminarPagoMovil(id: String) {
         repository.eliminarPagoMovil(id)
-        controlState.update {
-            it.copy(
-                mensajeEstado = "Pago móvil eliminado.",
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje("Pago móvil eliminado.")
     }
 
     fun guardarBinance(binance: BinanceConfig) {
         repository.guardarBinance(binance)
-        controlState.update {
-            it.copy(
-                mensajeEstado = "Configuración de Binance guardada.",
-                esErrorMensaje = false
-            )
-        }
+        emitirMensaje("Configuración de Binance guardada.")
     }
 
     fun sugerirNombreArchivoRespaldo(): String {
@@ -1004,21 +1026,11 @@ class TallerViewModel(
             controlState.update { it.copy(ocupadoRespaldo = true) }
             val res = repository.exportarRespaldoAUri(uri)
             res.onSuccess { payload ->
-                controlState.update {
-                    it.copy(
-                        ocupadoRespaldo = false,
-                        mensajeEstado = "Respaldo exportado (${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos, ${payload.totalImagenesRespaldadas} imágenes).",
-                        esErrorMensaje = false
-                    )
-                }
+                controlState.update { it.copy(ocupadoRespaldo = false) }
+                emitirMensaje("Respaldo exportado (${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos, ${payload.totalImagenesRespaldadas} imágenes).")
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        ocupadoRespaldo = false,
-                        mensajeEstado = err.message ?: "No se pudo guardar el respaldo.",
-                        esErrorMensaje = true
-                    )
-                }
+                controlState.update { it.copy(ocupadoRespaldo = false) }
+                emitirMensaje(err.message ?: "No se pudo guardar el respaldo.", esError = true)
             }
         }
     }
@@ -1028,22 +1040,12 @@ class TallerViewModel(
             controlState.update { it.copy(ocupadoRespaldo = true) }
             val res = repository.crearArchivoParaCompartir()
             res.onSuccess { (uri, nombre) ->
-                controlState.update {
-                    it.copy(
-                        ocupadoRespaldo = false,
-                        mensajeEstado = "Archivo '$nombre' listo para enviar o subir a Drive.",
-                        esErrorMensaje = false
-                    )
-                }
+                controlState.update { it.copy(ocupadoRespaldo = false) }
+                emitirMensaje("Archivo '$nombre' listo para enviar o subir a Drive.")
                 onArchivoListo(uri, nombre)
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        ocupadoRespaldo = false,
-                        mensajeEstado = err.message ?: "No se pudo preparar el archivo.",
-                        esErrorMensaje = true
-                    )
-                }
+                controlState.update { it.copy(ocupadoRespaldo = false) }
+                emitirMensaje(err.message ?: "No se pudo preparar el archivo.", esError = true)
             }
         }
     }
@@ -1062,13 +1064,8 @@ class TallerViewModel(
                     )
                 }
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        ocupadoRespaldo = false,
-                        mensajeEstado = err.message ?: "El archivo no es un respaldo válido.",
-                        esErrorMensaje = true
-                    )
-                }
+                controlState.update { it.copy(ocupadoRespaldo = false) }
+                emitirMensaje(err.message ?: "El archivo no es un respaldo válido.", esError = true)
             }
         }
     }
@@ -1099,29 +1096,17 @@ class TallerViewModel(
                 if (esDeNube) {
                     cloudCoordinator?.marcarRestauracionDesdeNube(payload)
                 }
-                controlState.update {
-                    it.copy(
-                        ocupadoRespaldo = false,
-                        mensajeEstado = "¡Respaldo restaurado! Se cargaron ${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos y ${payload.totalImagenesRespaldadas} imágenes.",
-                        esErrorMensaje = false
-                    )
-                }
+                controlState.update { it.copy(ocupadoRespaldo = false) }
+                emitirMensaje("¡Respaldo restaurado! Se cargaron ${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos y ${payload.totalImagenesRespaldadas} imágenes.")
             }.onFailure { err ->
-                controlState.update {
-                    it.copy(
-                        ocupadoRespaldo = false,
-                        mensajeEstado = err.message ?: "No se pudo restaurar el respaldo.",
-                        esErrorMensaje = true
-                    )
-                }
+                controlState.update { it.copy(ocupadoRespaldo = false) }
+                emitirMensaje(err.message ?: "No se pudo restaurar el respaldo.", esError = true)
             }
         }
     }
 
     fun reportarErrorMensaje(mensaje: String) {
-        controlState.update {
-            it.copy(mensajeEstado = mensaje, esErrorMensaje = true)
-        }
+        emitirMensaje(mensaje, esError = true)
     }
 
     private data class DataSlice1(
@@ -1135,6 +1120,8 @@ class TallerViewModel(
     private data class DataSlice2(
         val pedidosPendientes: List<PedidoEntity>,
         val ventasConcretadas: List<PedidoEntity>,
-        val todosLosItems: List<PedidoItemEntity>
+        val todosLosItems: List<PedidoItemEntity>,
+        val gastos: List<GastoEntity>,
+        val opcionesCatalogo: OpcionesCatalogoConfig
     )
 }

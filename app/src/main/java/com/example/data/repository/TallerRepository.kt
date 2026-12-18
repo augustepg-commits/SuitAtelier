@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.example.data.backup.TallerBackupPayload
 import com.example.data.backup.TallerBackupSerializer
+import com.example.data.local.GastoEntity
+import com.example.data.local.ManualOrderLineInput
 import com.example.data.local.MaterialEntity
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
@@ -51,6 +53,9 @@ class TallerRepository(context: Context) {
     private val _metodosCobro = MutableStateFlow(leerMetodosCobroInicial())
     val metodosCobro: StateFlow<MetodosCobroConfig> = _metodosCobro.asStateFlow()
 
+    private val _opcionesCatalogo = MutableStateFlow(leerOpcionesCatalogoInicial())
+    val opcionesCatalogo: StateFlow<OpcionesCatalogoConfig> = _opcionesCatalogo.asStateFlow()
+
     private fun leerConfigNormalizada(): TallerConfig {
         val rawNombre = prefs.getString("nombre_taller", DEFAULT_TALLER_NAME)
         val nombreNormalizado = normalizarNombreTaller(rawNombre)
@@ -84,12 +89,25 @@ class TallerRepository(context: Context) {
         return MetodosCobroSerializer.fromJsonString(raw).getOrElse { defaultMetodosCobroConfig() }
     }
 
+    private fun leerOpcionesCatalogoInicial(): OpcionesCatalogoConfig {
+        val raw = prefs.getString(KEY_CATALOG_OPTIONS_JSON, null)
+        if (raw.isNullOrBlank()) {
+            val inicial = defaultOpcionesCatalogoConfig()
+            prefs.edit()
+                .putString(KEY_CATALOG_OPTIONS_JSON, OpcionesCatalogoSerializer.toJsonString(inicial))
+                .apply()
+            return inicial
+        }
+        return OpcionesCatalogoSerializer.fromJsonString(raw).getOrElse { defaultOpcionesCatalogoConfig() }
+    }
+
     val materiales: Flow<List<MaterialEntity>> = dao.observarMateriales()
     val productos: Flow<List<ProductoEntity>> = dao.observarProductos()
     val recetas: Flow<List<RecetaItemEntity>> = dao.observarTodasLasRecetas()
     val pedidosPendientes: Flow<List<PedidoEntity>> = dao.observarPedidosPendientes()
     val ventasConcretadas: Flow<List<PedidoEntity>> = dao.observarVentasConcretadas()
     val todosLosItemsDePedidos: Flow<List<PedidoItemEntity>> = dao.observarTodosLosItemsDePedidos()
+    val gastos: Flow<List<GastoEntity>> = dao.observarGastos()
 
     suspend fun inicializarSiVacio() {
         cargarDatosInicialesSiEstaVacio(dao)
@@ -100,7 +118,8 @@ class TallerRepository(context: Context) {
         unidad: String,
         costo: Double,
         cantidad: Double,
-        imagenPath: String = ""
+        imagenPath: String = "",
+        stockMinimo: Double = 2.0
     ) {
         dao.insertarMaterial(
             MaterialEntity(
@@ -108,7 +127,8 @@ class TallerRepository(context: Context) {
                 unidad = unidad.trim().ifEmpty { "ud" },
                 costoUnitario = costo,
                 cantidadDisponible = cantidad,
-                imagenPath = imagenPath
+                imagenPath = imagenPath,
+                stockMinimo = stockMinimo.coerceAtLeast(0.0)
             )
         )
     }
@@ -167,6 +187,32 @@ class TallerRepository(context: Context) {
         itemsSeleccionados: List<Pair<ProductoEntity, Int>>
     ): Result<PedidoEntity> {
         return dao.crearPedidoConItems(clienteNombre, clienteTelefono, itemsSeleccionados)
+    }
+
+    suspend fun crearPedidoManual(
+        clienteNombre: String,
+        clienteTelefono: String,
+        itemsSeleccionados: List<ManualOrderLineInput>,
+        notas: String = "",
+        fechaEntregaMillis: Long? = null,
+        metodoEntrega: String = "retiro",
+        direccionEntrega: String = "",
+        montoAbonado: Double = 0.0,
+        pagoRecibido: Boolean = false,
+        descuentoMonto: Double = 0.0
+    ): Result<PedidoEntity> {
+        return dao.crearPedidoManualConItems(
+            clienteNombre = clienteNombre,
+            clienteTelefono = clienteTelefono,
+            itemsSeleccionados = itemsSeleccionados,
+            notas = notas,
+            fechaEntregaMillis = fechaEntregaMillis,
+            metodoEntrega = metodoEntrega,
+            direccionEntrega = direccionEntrega,
+            montoAbonado = montoAbonado,
+            pagoRecibido = pagoRecibido,
+            descuentoMonto = descuentoMonto
+        )
     }
 
     suspend fun crearPedidoDesdeWeb(
@@ -265,6 +311,37 @@ class TallerRepository(context: Context) {
 
     suspend fun actualizarNotasPedido(pedidoId: Int, notas: String) {
         dao.actualizarNotasPedido(pedidoId, notas.trim())
+    }
+
+    suspend fun actualizarEtapaProduccion(pedidoId: Int, etapa: String, pedidoListo: Boolean) {
+        dao.actualizarEtapaProduccion(pedidoId, etapa, pedidoListo)
+    }
+
+    suspend fun actualizarFechaEntrega(pedidoId: Int, fechaMillis: Long?) {
+        dao.actualizarFechaEntrega(pedidoId, fechaMillis)
+    }
+
+    suspend fun obtenerItemsDePedidoAhora(pedidoId: Int): List<PedidoItemEntity> {
+        return dao.obtenerItemsDePedido(pedidoId)
+    }
+
+    suspend fun restaurarPedidoEliminado(pedido: PedidoEntity, items: List<PedidoItemEntity>) {
+        dao.reinsertarPedidoConItems(pedido, items)
+    }
+
+    suspend fun agregarGasto(concepto: String, categoria: String, monto: Double, fechaMillis: Long = System.currentTimeMillis()) {
+        dao.insertarGasto(
+            GastoEntity(
+                concepto = concepto.trim(),
+                categoria = categoria.trim().ifEmpty { "Otros" },
+                monto = monto.coerceAtLeast(0.0),
+                fechaMillis = fechaMillis
+            )
+        )
+    }
+
+    suspend fun eliminarGasto(gastoId: Int) {
+        dao.eliminarGastoPorId(gastoId)
     }
 
     fun guardarConfiguracion(nuevoNombre: String, nuevaMoneda: String) {
@@ -376,6 +453,13 @@ class TallerRepository(context: Context) {
         guardarMetodosCobro(actual.copy(tasaEuroBcvManual = limpia))
     }
 
+    fun guardarOpcionesCatalogo(nuevo: OpcionesCatalogoConfig) {
+        prefs.edit()
+            .putString(KEY_CATALOG_OPTIONS_JSON, OpcionesCatalogoSerializer.toJsonString(nuevo))
+            .apply()
+        _opcionesCatalogo.value = nuevo
+    }
+
     // --- Respaldo y Restauración ---
     suspend fun construirRespaldoActual(): TallerBackupPayload = withContext(Dispatchers.IO) {
         val materiales = dao.obtenerMaterialesAhora()
@@ -411,7 +495,9 @@ class TallerRepository(context: Context) {
             pedidoItems = dao.obtenerTodosLosItemsAhora(),
             metodosCobro = _metodosCobro.value,
             materialImagesBase64 = materialImages,
-            productoImagesBase64 = productoImages
+            productoImagesBase64 = productoImages,
+            gastos = dao.obtenerTodosLosGastosAhora(),
+            opcionesCatalogo = _opcionesCatalogo.value
         )
     }
 
@@ -484,7 +570,9 @@ class TallerRepository(context: Context) {
                 productos = productosConImagenes,
                 recetas = payload.recetas,
                 pedidos = payload.pedidos,
-                pedidoItems = payload.pedidoItems
+                pedidoItems = payload.pedidoItems,
+                gastos = payload.gastos,
+                restaurarGastos = payload.incluyeGastos
             )
             guardarConfiguracion(
                 normalizarNombreTaller(payload.config.nombreTaller),
@@ -498,6 +586,7 @@ class TallerRepository(context: Context) {
                 )
             }
             payload.metodosCobro?.let { guardarMetodosCobro(it) }
+            payload.opcionesCatalogo?.let { guardarOpcionesCatalogo(it) }
             Unit
         }
     }
@@ -592,13 +681,18 @@ class TallerRepository(context: Context) {
     }
 
     companion object {
-        private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
+        private const val DEFAULT_TALLER_NAME = "Giulia Modisteria"
         private const val LEGACY_TALLER_NAME = "Taller de Corbatines y Tirantes"
+        private const val LEGACY_SUITE_NAME = "SuiteAtelier"
         private const val DEFAULT_CURRENCY = "$"
 
         internal fun normalizarNombreTaller(nombre: String?): String {
             val limpio = nombre?.trim().orEmpty()
-            return if (limpio.isEmpty() || limpio.equals(LEGACY_TALLER_NAME, ignoreCase = true)) {
+            return if (
+                limpio.isEmpty() ||
+                limpio.equals(LEGACY_TALLER_NAME, ignoreCase = true) ||
+                limpio.equals(LEGACY_SUITE_NAME, ignoreCase = true)
+            ) {
                 DEFAULT_TALLER_NAME
             } else {
                 limpio
@@ -613,6 +707,7 @@ class TallerRepository(context: Context) {
         private const val KEY_WEB_SHORT_URL = "web_store_short_url"
         private const val KEY_IMPORTED_WEB_ORDER_IDS = "imported_web_order_ids"
         private const val KEY_PAYMENT_METHODS_JSON = "payment_methods_config_json"
+        private const val KEY_CATALOG_OPTIONS_JSON = "catalog_options_config_json"
         private const val KEY_TALLER_LAT = "workshop_origin_lat"
         private const val KEY_TALLER_LNG = "workshop_origin_lng"
         private const val KEY_TALLER_ADDRESS = "workshop_origin_address"

@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import com.example.util.abrirReciboEnWhatsApp
 import com.example.util.compartirReciboTexto
 import com.example.util.copiarReciboAlPortapapeles
 import com.example.util.generarTextoReciboWhatsApp
+import com.example.util.generarYCompartirReciboPdf
 import com.example.util.normalizarTelefonoWhatsApp
 
 @Composable
@@ -194,6 +196,30 @@ fun DialogoReciboWhatsApp(
                         Spacer(Modifier.width(6.dp))
                         Text("Compartir")
                     }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        generarYCompartirReciboPdf(
+                            context = context,
+                            nombreTaller = nombreTaller,
+                            pedido = pedidoParaRecibo,
+                            items = items,
+                            moneda = moneda
+                        ).onSuccess {
+                            onFeedback("Recibo PDF del Pedido #${pedido.numeroPedido} listo.")
+                        }.onFailure { err ->
+                            onFeedback("No se pudo crear el PDF: ${err.message ?: "error"}")
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("whatsapp_pdf_receipt_button")
+                ) {
+                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Recibo PDF")
                 }
             }
         },

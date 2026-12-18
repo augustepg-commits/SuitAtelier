@@ -81,7 +81,7 @@ object WorkshopLocationHelper {
         }.getOrNull() ?: client.lastLocation.await()
 
         val loc = actual ?: throw IllegalStateException(
-            "No se pudo obtener la ubicación GPS actual. Activa el GPS o pega un enlace de Google Maps."
+            "No se pudo obtener la ubicación GPS actual. Activa el GPS o pega un enlace de OpenStreetMap."
         )
         check(coordenadasValidas(loc.latitude, loc.longitude)) {
             "Las coordenadas obtenidas no son válidas."
