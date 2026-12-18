@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,13 +24,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HourglassTop
+import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -63,7 +69,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.PedidoEntity
 import com.example.ui.theme.StatusPendingRed
+import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.StatusReadyGreen
+import com.example.ui.theme.StatusReadyGreenContainer
 import com.example.ui.theme.StatusWarningAmber
 import com.example.ui.theme.StatusWarningAmberContainer
 import com.example.util.formatearFecha
@@ -158,6 +166,145 @@ fun PedidoPendienteCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
+
+                val esDelivery = pedido.notas.contains("Delivery", ignoreCase = true)
+                val esEnvioNacional = pedido.notas.contains("Envío nacional", ignoreCase = true) ||
+                    pedido.notas.contains("Envio nacional", ignoreCase = true)
+                val esRetiro = !esDelivery && !esEnvioNacional &&
+                    pedido.notas.contains("Retiro en persona", ignoreCase = true)
+                val empresaEnvioLabel = when {
+                    !esEnvioNacional -> ""
+                    pedido.notas.contains("MRW", ignoreCase = true) -> "MRW"
+                    pedido.notas.contains("Tealca", ignoreCase = true) -> "Tealca"
+                    pedido.notas.contains("Zoom", ignoreCase = true) -> "Zoom"
+                    else -> ""
+                }
+                val fabricacionInmediata = pedido.notas.contains("Fabricación inmediata", ignoreCase = true)
+                val esAbonadoBadge = !pedido.pagoRecibido && pedido.montoAbonado > 0.0
+
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (esDelivery || esEnvioNacional || esRetiro) {
+                        val badgeBg = when {
+                            esDelivery -> StatusWarningAmberContainer
+                            esEnvioNacional -> MaterialTheme.colorScheme.secondaryContainer
+                            else -> StatusReadyGreenContainer
+                        }
+                        val badgeFg = when {
+                            esDelivery -> StatusWarningAmber
+                            esEnvioNacional -> MaterialTheme.colorScheme.secondary
+                            else -> StatusReadyGreen
+                        }
+                        val badgeIcon = if (esRetiro) Icons.Rounded.Storefront else Icons.Rounded.LocalShipping
+                        val badgeTexto = when {
+                            esDelivery -> "Delivery"
+                            esEnvioNacional -> if (empresaEnvioLabel.isNotEmpty()) {
+                                "Envío • $empresaEnvioLabel"
+                            } else {
+                                "Envío nacional"
+                            }
+                            else -> "Retiro en persona"
+                        }
+                        Surface(
+                            color = badgeBg,
+                            shape = CircleShape
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = badgeIcon,
+                                    contentDescription = null,
+                                    tint = badgeFg,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = badgeTexto,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeFg
+                                )
+                            }
+                        }
+                    }
+
+                    val badgePagoBg = when {
+                        pedido.pagoRecibido -> StatusReadyGreenContainer
+                        esAbonadoBadge -> StatusWarningAmberContainer
+                        else -> StatusPendingRedContainer
+                    }
+                    val badgePagoFg = when {
+                        pedido.pagoRecibido -> StatusReadyGreen
+                        esAbonadoBadge -> StatusWarningAmber
+                        else -> StatusPendingRed
+                    }
+                    val badgePagoIcon = when {
+                        pedido.pagoRecibido -> Icons.Rounded.CheckCircle
+                        esAbonadoBadge -> Icons.Rounded.AccountBalanceWallet
+                        else -> Icons.Rounded.Schedule
+                    }
+                    val badgePagoTexto = when {
+                        pedido.pagoRecibido -> "Pagado"
+                        esAbonadoBadge -> "Abonado $moneda${formatearNumero(pedido.montoAbonado)}"
+                        else -> "Sin pago"
+                    }
+                    Surface(
+                        color = badgePagoBg,
+                        shape = CircleShape,
+                        modifier = Modifier.testTag("order_payment_badge_${pedido.numeroPedido}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = badgePagoIcon,
+                                contentDescription = null,
+                                tint = badgePagoFg,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = badgePagoTexto,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = badgePagoFg
+                            )
+                        }
+                    }
+
+                    if (fabricacionInmediata) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Fabricación inmediata",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Box(
                     modifier = Modifier

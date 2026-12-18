@@ -34,6 +34,14 @@
           "format": "email",
           "description": "Optional Google account email associated with the backup."
         },
+        "metodosCobroJson": {
+          "type": "string",
+          "description": "Optional JSON-serialized workshop payment methods and BCV rate preferences."
+        },
+        "ubicacionTallerJson": {
+          "type": "string",
+          "description": "Optional JSON-serialized workshop origin coordinates and address for Delivery routing."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -365,6 +373,30 @@
           "type": "integer",
           "description": "Number of published catalog products."
         },
+        "tasaEuroBcv": {
+          "type": "number",
+          "description": "Published Euro BCV exchange rate (Bolivares per USD/EUR unit)."
+        },
+        "tasaEuroBcvActualizada": {
+          "type": "string",
+          "description": "Timestamp or label of the last BCV Euro rate refresh."
+        },
+        "cuentasNacionales": {
+          "type": "array",
+          "description": "Active national bank transfer accounts exposed for web checkout."
+        },
+        "pagosMoviles": {
+          "type": "array",
+          "description": "Active Pago Movil accounts exposed for web checkout."
+        },
+        "binance": {
+          "type": "object",
+          "description": "Optional active Binance Pay credentials exposed for web checkout."
+        },
+        "ubicacionTaller": {
+          "type": "object",
+          "description": "Optional workshop origin coordinates (lat, lng, direccion) used by web checkout to compute real-traffic Delivery routes."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -456,6 +488,86 @@
         "clienteTelefono": {
           "type": "string",
           "description": "Customer phone number."
+        },
+        "metodoEntrega": {
+          "type": "string",
+          "enum": ["delivery", "retiro", "envio_nacional"],
+          "description": "Customer selected fulfillment method ('delivery', 'retiro', or 'envio_nacional')."
+        },
+        "deliveryCostoUsd": {
+          "type": "number",
+          "description": "Calculated Delivery fee in USD."
+        },
+        "deliveryDistanciaKm": {
+          "type": "number",
+          "description": "Estimated driving route distance in km between workshop and customer destination."
+        },
+        "deliveryDireccion": {
+          "type": "string",
+          "description": "Customer Delivery destination address selected on Google Maps."
+        },
+        "deliveryLat": {
+          "type": "number",
+          "description": "Customer Delivery destination latitude."
+        },
+        "deliveryLng": {
+          "type": "number",
+          "description": "Customer Delivery destination longitude."
+        },
+        "envioEmpresa": {
+          "type": "string",
+          "enum": ["", "mrw", "tealca", "zoom"],
+          "description": "Selected national courier company when metodoEntrega is 'envio_nacional'."
+        },
+        "envioNombre": {
+          "type": "string",
+          "description": "Recipient first name for national shipping."
+        },
+        "envioApellido": {
+          "type": "string",
+          "description": "Recipient last name for national shipping."
+        },
+        "envioCedula": {
+          "type": "string",
+          "description": "Recipient national ID (Cédula) for national shipping."
+        },
+        "envioTelefono": {
+          "type": "string",
+          "description": "Recipient phone number for national shipping."
+        },
+        "envioOficina": {
+          "type": "string",
+          "description": "Destination courier branch address for national shipping."
+        },
+        "modalidadPago": {
+          "type": "string",
+          "enum": ["pago_completo", "abono", "pagar_luego"],
+          "description": "Customer selected payment timing."
+        },
+        "metodoPago": {
+          "type": "string",
+          "enum": ["", "pago_movil", "banco_nacional", "binance"],
+          "description": "Selected payment channel."
+        },
+        "cuentaPagoDestino": {
+          "type": "string",
+          "description": "Summary of the destination account chosen by the customer."
+        },
+        "montoPagadoUsd": {
+          "type": "number",
+          "description": "USD amount reported paid by the customer."
+        },
+        "montoPagadoBs": {
+          "type": "number",
+          "description": "Equivalent Bolivares amount calculated at the BCV Euro rate."
+        },
+        "tasaEuroBcvUsada": {
+          "type": "number",
+          "description": "Euro BCV rate used at checkout."
+        },
+        "referenciaPago": {
+          "type": "string",
+          "description": "Payment reference code submitted by the customer."
         },
         "notas": {
           "type": "string",

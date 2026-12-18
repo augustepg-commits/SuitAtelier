@@ -21,14 +21,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Login
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storefront
@@ -66,11 +71,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.ProductoEntity
+import com.example.data.repository.MetodosCobroConfig
+import com.example.data.repository.defaultMetodosCobroConfig
 import com.example.ui.WebStoreUiState
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.StatusReadyGreen
 import com.example.ui.theme.StatusReadyGreenContainer
+import com.example.ui.theme.StatusWarningAmber
+import com.example.ui.theme.StatusWarningAmberContainer
 import com.example.util.ProductoMiniatura
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
@@ -81,6 +90,9 @@ fun PedidoWebScreen(
     nombreTaller: String,
     productos: List<ProductoEntity>,
     moneda: String,
+    metodosCobro: MetodosCobroConfig = defaultMetodosCobroConfig(),
+    tieneUbicacionTaller: Boolean = false,
+    direccionTaller: String = "",
     webStoreState: WebStoreUiState,
     onToggleCatalogoWeb: (Boolean) -> Unit,
     onPublicarCatalogoAhora: () -> Unit,
@@ -89,6 +101,9 @@ fun PedidoWebScreen(
     onAcortarEnlaceWeb: () -> Unit,
     onUsarEnlaceCompleto: () -> Unit,
     onIniciarSesionGoogle: () -> Unit,
+    onAbrirConfigCobros: () -> Unit = {},
+    notificacionesActivas: Boolean = true,
+    onActivarNotificaciones: () -> Unit = {},
     onMensajeInfo: (String) -> Unit,
     onErrorLocal: (String) -> Unit,
     onVolverAMenu: () -> Unit
@@ -124,12 +139,18 @@ fun PedidoWebScreen(
         } else {
             PedidoWebControlCard(
                 webStoreState = webStoreState,
+                metodosCobro = metodosCobro,
+                tieneUbicacionTaller = tieneUbicacionTaller,
+                direccionTaller = direccionTaller,
                 onToggleCatalogoWeb = onToggleCatalogoWeb,
                 onPublicarCatalogoAhora = onPublicarCatalogoAhora,
                 onBuscarPedidosWebAhora = onBuscarPedidosWebAhora,
                 onActualizarDominioWeb = onActualizarDominioWeb,
                 onAcortarEnlaceWeb = onAcortarEnlaceWeb,
                 onUsarEnlaceCompleto = onUsarEnlaceCompleto,
+                onAbrirConfigCobros = onAbrirConfigCobros,
+                notificacionesActivas = notificacionesActivas,
+                onActivarNotificaciones = onActivarNotificaciones,
                 onMensajeInfo = onMensajeInfo,
                 onErrorLocal = onErrorLocal
             )
@@ -237,12 +258,18 @@ private fun PedidoWebInvitadoCard(
 @Composable
 private fun PedidoWebControlCard(
     webStoreState: WebStoreUiState,
+    metodosCobro: MetodosCobroConfig,
+    tieneUbicacionTaller: Boolean,
+    direccionTaller: String,
     onToggleCatalogoWeb: (Boolean) -> Unit,
     onPublicarCatalogoAhora: () -> Unit,
     onBuscarPedidosWebAhora: () -> Unit,
     onActualizarDominioWeb: (String) -> Unit,
     onAcortarEnlaceWeb: () -> Unit,
     onUsarEnlaceCompleto: () -> Unit,
+    onAbrirConfigCobros: () -> Unit,
+    notificacionesActivas: Boolean,
+    onActivarNotificaciones: () -> Unit,
     onMensajeInfo: (String) -> Unit,
     onErrorLocal: (String) -> Unit
 ) {
@@ -370,6 +397,73 @@ private fun PedidoWebControlCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            Surface(
+                color = if (notificacionesActivas) StatusReadyGreenContainer else StatusWarningAmberContainer,
+                shape = MaterialTheme.shapes.small,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (notificacionesActivas) {
+                        StatusReadyGreen.copy(alpha = 0.35f)
+                    } else {
+                        StatusWarningAmber.copy(alpha = 0.45f)
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("web_orders_notifications_banner")
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(
+                            imageVector = if (notificacionesActivas) {
+                                Icons.Rounded.NotificationsActive
+                            } else {
+                                Icons.Rounded.NotificationsOff
+                            },
+                            contentDescription = null,
+                            tint = if (notificacionesActivas) StatusReadyGreen else StatusWarningAmber,
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (notificacionesActivas) {
+                                    R.string.web_orders_notifications_active
+                                } else {
+                                    R.string.web_orders_notifications_inactive
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (notificacionesActivas) StatusReadyGreen else StatusWarningAmber
+                        )
+                    }
+                    if (!notificacionesActivas) {
+                        Button(
+                            onClick = onActivarNotificaciones,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("enable_web_notifications_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.web_orders_notifications_enable_btn))
+                        }
+                    }
+                }
             }
 
             if (!webStoreState.errorWeb.isNullOrBlank()) {
@@ -702,6 +796,100 @@ private fun PedidoWebControlCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+            }
+
+            val resumenCobros = buildList {
+                val cn = metodosCobro.cuentasNacionalesActivas.size
+                val pm = metodosCobro.pagosMovilesActivos.size
+                if (pm > 0) add("$pm Pago móvil")
+                if (cn > 0) add("$cn Banco")
+                if (metodosCobro.binanceActivoYValido) add("Binance")
+            }.joinToString(" • ").ifEmpty { "Sin métodos activos" }
+            val textoTasa = if (metodosCobro.tasaEuroBcvEfectiva > 0.0) {
+                " • Euro BCV: ${formatearNumero(metodosCobro.tasaEuroBcvEfectiva)} Bs."
+            } else {
+                ""
+            }
+
+            OutlinedButton(
+                onClick = onAbrirConfigCobros,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("web_orders_payment_methods_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AccountBalanceWallet,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Métodos de cobro y tasa BCV",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "$resumenCobros$textoTasa",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            OutlinedButton(
+                onClick = onAbrirConfigCobros,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("web_orders_workshop_location_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LocationOn,
+                    contentDescription = null,
+                    tint = if (tieneUbicacionTaller) StatusReadyGreen else StatusWarningAmber,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Ubicación del taller (Delivery)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (tieneUbicacionTaller) {
+                            direccionTaller.ifBlank { "Coordenadas listas para Delivery" }
+                        } else {
+                            "Sin configurar — Toca para fijar en Configuración"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (tieneUbicacionTaller) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            StatusWarningAmber
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
             }
 
             HorizontalDivider()

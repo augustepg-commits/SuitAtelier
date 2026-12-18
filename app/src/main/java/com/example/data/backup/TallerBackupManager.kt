@@ -5,6 +5,8 @@ import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
 import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
+import com.example.data.repository.MetodosCobroConfig
+import com.example.data.repository.MetodosCobroSerializer
 import com.example.data.repository.TallerConfig
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,7 +19,8 @@ data class TallerBackupPayload(
     val productos: List<ProductoEntity>,
     val recetas: List<RecetaItemEntity>,
     val pedidos: List<PedidoEntity>,
-    val pedidoItems: List<PedidoItemEntity>
+    val pedidoItems: List<PedidoItemEntity>,
+    val metodosCobro: MetodosCobroConfig? = null
 )
 
 object TallerBackupSerializer {
@@ -32,6 +35,13 @@ object TallerBackupSerializer {
             put("config", JSONObject().apply {
                 put("nombreTaller", payload.config.nombreTaller)
                 put("simboloMoneda", payload.config.simboloMoneda)
+                if (payload.config.latitudTaller != null && payload.config.longitudTaller != null) {
+                    put("latitudTaller", payload.config.latitudTaller)
+                    put("longitudTaller", payload.config.longitudTaller)
+                }
+                if (payload.config.direccionTaller.isNotBlank()) {
+                    put("direccionTaller", payload.config.direccionTaller)
+                }
             })
             put("materiales", JSONArray().apply {
                 payload.materiales.forEach { m ->
@@ -103,6 +113,9 @@ object TallerBackupSerializer {
                     })
                 }
             })
+            if (payload.metodosCobro != null) {
+                put("metodosCobro", JSONObject(MetodosCobroSerializer.toJsonString(payload.metodosCobro)))
+            }
         }
         return root.toString(2)
     }
@@ -119,11 +132,16 @@ object TallerBackupSerializer {
             val fechaExportacion = root.optLong("fechaExportacionMillis", System.currentTimeMillis())
 
             val configObj = root.optJSONObject("config")
+            val latBackup = configObj?.optDouble("latitudTaller", Double.NaN)?.takeIf { it.isFinite() }
+            val lngBackup = configObj?.optDouble("longitudTaller", Double.NaN)?.takeIf { it.isFinite() }
             val config = TallerConfig(
                 nombreTaller = configObj?.optString("nombreTaller", "SuiteAtelier")
                     ?.takeIf { it.isNotBlank() } ?: "SuiteAtelier",
                 simboloMoneda = configObj?.optString("simboloMoneda", "$")
-                    ?.takeIf { it.isNotBlank() } ?: "$"
+                    ?.takeIf { it.isNotBlank() } ?: "$",
+                latitudTaller = latBackup,
+                longitudTaller = lngBackup,
+                direccionTaller = configObj?.optString("direccionTaller", "").orEmpty().trim().take(240)
             )
 
             val materialesArr = root.getJSONArray("materiales")
@@ -234,6 +252,10 @@ object TallerBackupSerializer {
                 }
             }
 
+            val metodosCobro = root.optJSONObject("metodosCobro")?.let { obj ->
+                MetodosCobroSerializer.fromJsonString(obj.toString()).getOrNull()
+            }
+
             TallerBackupPayload(
                 version = version,
                 fechaExportacionMillis = fechaExportacion,
@@ -242,7 +264,8 @@ object TallerBackupSerializer {
                 productos = productos,
                 recetas = recetas,
                 pedidos = pedidos,
-                pedidoItems = pedidoItems
+                pedidoItems = pedidoItems,
+                metodosCobro = metodosCobro
             )
         }
     }

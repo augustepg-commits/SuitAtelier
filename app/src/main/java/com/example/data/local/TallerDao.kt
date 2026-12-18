@@ -245,7 +245,24 @@ interface TallerDao {
         clienteNombre: String,
         clienteTelefono: String,
         notasCliente: String,
-        itemsWeb: List<WebOrderLineInput>
+        itemsWeb: List<WebOrderLineInput>,
+        metodoEntrega: String = "",
+        modalidadPago: String = "",
+        metodoPago: String = "",
+        cuentaPagoDestino: String = "",
+        montoPagadoUsd: Double = 0.0,
+        montoPagadoBs: Double = 0.0,
+        tasaEuroBcvUsada: Double = 0.0,
+        referenciaPago: String = "",
+        deliveryCostoUsd: Double = 0.0,
+        deliveryDistanciaKm: Double = 0.0,
+        deliveryDireccion: String = "",
+        envioEmpresa: String = "",
+        envioNombre: String = "",
+        envioApellido: String = "",
+        envioCedula: String = "",
+        envioTelefono: String = "",
+        envioOficina: String = ""
     ): Result<PedidoEntity> {
         if (itemsWeb.isEmpty()) {
             return Result.failure(IllegalArgumentException("El pedido web no contiene productos."))
@@ -313,7 +330,121 @@ interface TallerDao {
             return Result.failure(IllegalArgumentException("Las cantidades del pedido web deben ser mayores a 0."))
         }
 
+        val entregaLimpia = metodoEntrega.trim().lowercase()
+        val costoDeliveryFinal = if (
+            entregaLimpia == "delivery" &&
+            deliveryCostoUsd.isFinite() &&
+            deliveryCostoUsd > 0.0
+        ) {
+            deliveryCostoUsd.coerceIn(0.0, 1_000_000_000.0)
+        } else {
+            0.0
+        }
+        if (costoDeliveryFinal > 0.0) {
+            totalVenta += costoDeliveryFinal
+            listaParaGuardar.add(
+                PedidoItemEntity(
+                    pedidoId = 0,
+                    productoId = 0,
+                    nombreProducto = "Delivery",
+                    cantidad = 1,
+                    precioUnitario = costoDeliveryFinal,
+                    costoMaterialUnitario = 0.0
+                )
+            )
+        }
+
+        val modalidadLimpia = modalidadPago.trim().lowercase()
+        val pagoCompleto = modalidadLimpia == "pago_completo"
+        val montoUsdSaneado = if (montoPagadoUsd.isFinite()) montoPagadoUsd.coerceAtLeast(0.0) else 0.0
+        val esAbono = modalidadLimpia == "abono" && montoUsdSaneado > 0.0
+        val pagoRecibidoFinal = pagoCompleto
+        val montoAbonadoFinal = when {
+            pagoCompleto -> totalVenta
+            esAbono -> montoUsdSaneado.coerceIn(0.0, totalVenta)
+            else -> 0.0
+        }
+
         val notasPartes = mutableListOf("Pedido web")
+        when (entregaLimpia) {
+            "delivery" -> {
+                val extraDelivery = buildList {
+                    if (deliveryDistanciaKm.isFinite() && deliveryDistanciaKm > 0.0) {
+                        add("${formatearNumero(deliveryDistanciaKm)} km")
+                    }
+                    if (costoDeliveryFinal > 0.0) {
+                        add("$${formatearNumero(costoDeliveryFinal)}")
+                    }
+                }.joinToString(" • ")
+                notasPartes.add(
+                    if (extraDelivery.isNotEmpty()) "Delivery ($extraDelivery)" else "Delivery"
+                )
+                val dirLimpia = deliveryDireccion.trim().take(240)
+                if (dirLimpia.isNotEmpty()) {
+                    notasPartes.add("Dir. Delivery: $dirLimpia")
+                }
+            }
+            "retiro" -> notasPartes.add("Retiro en persona")
+            "envio_nacional" -> {
+                val empresaLabel = when (envioEmpresa.trim().lowercase()) {
+                    "mrw" -> "MRW"
+                    "tealca" -> "Tealca"
+                    "zoom" -> "Zoom"
+                    else -> envioEmpresa.trim().uppercase().take(30)
+                }
+                notasPartes.add(
+                    if (empresaLabel.isNotEmpty()) "Envío nacional ($empresaLabel)" else "Envío nacional"
+                )
+                val nombreCompletoEnvio = listOf(envioNombre.trim(), envioApellido.trim())
+                    .filter { it.isNotEmpty() }
+                    .joinToString(" ")
+                val datosDespacho = buildList {
+                    if (nombreCompletoEnvio.isNotEmpty()) add("Receptor: $nombreCompletoEnvio")
+                    if (envioCedula.isNotBlank()) add("C.I: ${envioCedula.trim().take(40)}")
+                    if (envioTelefono.isNotBlank()) add("Tel envío: ${envioTelefono.trim().take(40)}")
+                    if (envioOficina.isNotBlank()) add("Oficina: ${envioOficina.trim().take(240)}")
+                }.joinToString(" • ")
+                if (datosDespacho.isNotEmpty()) {
+                    notasPartes.add(datosDespacho)
+                }
+            }
+        }
+        when (modalidadLimpia) {
+            "pago_completo" -> notasPartes.add("⚡ Pago completo (Fabricación inmediata)")
+            "abono" -> {
+                if (montoAbonadoFinal > 0.0) {
+                    notasPartes.add("Abono web: $${formatearNumero(montoAbonadoFinal)}")
+                } else {
+                    notasPartes.add("Abono web")
+                }
+            }
+            "pagar_luego" -> notasPartes.add("Pagar luego")
+        }
+        val etiquetaMetodoPago = when (metodoPago.trim().lowercase()) {
+            "pago_movil" -> "Pago Móvil"
+            "banco_nacional" -> "Banco Nacional"
+            "binance" -> "Binance"
+            else -> ""
+        }
+        val cuentaLimpia = cuentaPagoDestino.trim().take(160)
+        if (etiquetaMetodoPago.isNotEmpty()) {
+            val detalleMetodo = if (cuentaLimpia.isNotEmpty()) {
+                "$etiquetaMetodoPago ($cuentaLimpia)"
+            } else {
+                etiquetaMetodoPago
+            }
+            notasPartes.add(detalleMetodo)
+        }
+        if (montoPagadoBs.isFinite() && montoPagadoBs > 0.0) {
+            notasPartes.add("Bs. ${formatearNumero(montoPagadoBs)}")
+        }
+        if (tasaEuroBcvUsada.isFinite() && tasaEuroBcvUsada > 0.0) {
+            notasPartes.add("Tasa Euro BCV: ${formatearNumero(tasaEuroBcvUsada)}")
+        }
+        val refLimpia = referenciaPago.trim().take(120)
+        if (refLimpia.isNotEmpty()) {
+            notasPartes.add("Ref: $refLimpia")
+        }
         val notasLimpias = notasCliente.trim()
         if (notasLimpias.isNotEmpty()) {
             notasPartes.add(notasLimpias)
@@ -329,8 +460,8 @@ interface TallerDao {
             clienteTelefono = clienteTelefono.trim().ifEmpty { "Sin teléfono" },
             notas = notasPartes.joinToString(" • ").take(1900),
             pedidoListo = false,
-            pagoRecibido = false,
-            montoAbonado = 0.0,
+            pagoRecibido = pagoRecibidoFinal,
+            montoAbonado = montoAbonadoFinal,
             concretado = false,
             totalVenta = totalVenta,
             totalCostoMateriales = totalCosto,
@@ -419,6 +550,7 @@ interface TallerDao {
             var costoRealTotal = 0.0
 
             for (item in items) {
+                if (item.productoId <= 0) continue
                 val receta = obtenerRecetaDeProducto(item.productoId)
                 if (receta.isEmpty()) {
                     return Result.failure(

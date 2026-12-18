@@ -1,9 +1,15 @@
 package com.example
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,9 +82,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,11 +101,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.notifications.WebOrderNotificationHelper
 import com.example.auth.signOutGoogle
 import com.example.data.remote.CloudBackupRepository
 import com.example.data.remote.WebStoreRepository
@@ -123,6 +135,7 @@ import com.example.ui.theme.GiuliaTaupeBrand
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.SuiteAtelierTheme
+import com.example.util.WorkshopLocationHelper
 import com.example.util.formatearFecha
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -134,19 +147,33 @@ import kotlinx.coroutines.launch
 private const val DEFAULT_FIREBASE_PROJECT_ID = "gen-lang-client-0646800745"
 
 class MainActivity : ComponentActivity() {
+    private var openPedidosTrigger by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WebOrderNotificationHelper.ensureNotificationChannel(applicationContext)
+        if (intent?.getBooleanExtra(WebOrderNotificationHelper.EXTRA_OPEN_PEDIDOS_PENDIENTES, false) == true) {
+            openPedidosTrigger++
+        }
         enableEdgeToEdge()
         setContent {
             SuiteAtelierTheme {
-                AppTallerRoot()
+                AppTallerRoot(openPedidosTrigger = openPedidosTrigger)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(WebOrderNotificationHelper.EXTRA_OPEN_PEDIDOS_PENDIENTES, false)) {
+            openPedidosTrigger++
         }
     }
 }
 
 @Composable
-private fun AppTallerRoot() {
+private fun AppTallerRoot(openPedidosTrigger: Int = 0) {
     val context = LocalContext.current
     val auth = remember(context) {
         val firebaseReady = FirebaseApp.getApps(context).isNotEmpty() ||
@@ -205,6 +232,7 @@ private fun AppTallerRoot() {
                 )
                 AppTallerCorbatinesYTirantes(
                     viewModel = viewModel,
+                    openPedidosTrigger = openPedidosTrigger,
                     onIniciarSesionGoogle = {},
                     onCerrarSesion = {
                         localRepoForPrefs.guardarModoInvitado(false)
@@ -239,6 +267,7 @@ private fun AppTallerRoot() {
                 )
                 AppTallerCorbatinesYTirantes(
                     viewModel = viewModel,
+                    openPedidosTrigger = openPedidosTrigger,
                     onIniciarSesionGoogle = {
                         localRepoForPrefs.guardarModoInvitado(false)
                         modoInvitado = false
@@ -267,10 +296,94 @@ private fun AppTallerRoot() {
 @Composable
 fun AppTallerCorbatinesYTirantes(
     viewModel: TallerViewModel,
+    openPedidosTrigger: Int = 0,
     onIniciarSesionGoogle: () -> Unit,
     onCerrarSesion: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificacionesActivas by remember {
+        mutableStateOf(WebOrderNotificationHelper.hasNotificationPermission(context))
+    }
+    var permisoAutoSolicitado by rememberSaveable { mutableStateOf(false) }
+    var solicitudesManuales by rememberSaveable { mutableIntStateOf(0) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificacionesActivas = WebOrderNotificationHelper.hasNotificationPermission(context)
+        if (granted) {
+            viewModel.reportarMensajeInfo("Notificaciones de pedidos web activadas.")
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val fineGranted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val coarseGranted = result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (fineGranted || coarseGranted || WorkshopLocationHelper.tienePermisoUbicacion(context)) {
+            viewModel.capturarUbicacionActualTaller()
+        } else {
+            viewModel.reportarErrorMensaje(
+                "Activa el permiso de ubicación o pega las coordenadas / enlace de Google Maps manualmente."
+            )
+        }
+    }
+
+    val solicitarUbicacionGpsTaller: () -> Unit = {
+        if (WorkshopLocationHelper.tienePermisoUbicacion(context)) {
+            viewModel.capturarUbicacionActualTaller()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificacionesActivas = WebOrderNotificationHelper.hasNotificationPermission(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(openPedidosTrigger) {
+        if (openPedidosTrigger > 0) {
+            viewModel.abrirPedidosPendientesDesdeNotificacion()
+        }
+    }
+
+    LaunchedEffect(uiState.cloudState.esModoInvitado) {
+        if (!uiState.cloudState.esModoInvitado &&
+            !permisoAutoSolicitado &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !WebOrderNotificationHelper.hasNotificationPermission(context)
+        ) {
+            permisoAutoSolicitado = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val activarNotificaciones: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && solicitudesManuales == 0) {
+            solicitudesManuales++
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
@@ -683,6 +796,9 @@ fun AppTallerCorbatinesYTirantes(
                                     pedidosPendientes = uiState.pedidosPendientes,
                                     todosLosItems = uiState.todosLosItems,
                                     moneda = uiState.simboloMoneda,
+                                    metodosCobro = uiState.metodosCobro,
+                                    tieneUbicacionTaller = uiState.tieneUbicacionTaller,
+                                    direccionTaller = uiState.direccionTaller,
                                     esModoInvitado = uiState.cloudState.esModoInvitado,
                                     webStoreState = uiState.webStoreState,
                                     onCrearPedido = viewModel::crearPedido,
@@ -700,6 +816,11 @@ fun AppTallerCorbatinesYTirantes(
                                     onAcortarEnlaceWeb = viewModel::acortarEnlaceWeb,
                                     onUsarEnlaceCompleto = viewModel::usarEnlaceWebCompleto,
                                     onIniciarSesionGoogle = onIniciarSesionGoogle,
+                                    onAbrirConfigCobros = {
+                                        viewModel.seleccionarVista(TallerDestination.CONFIGURACION)
+                                    },
+                                    notificacionesActivas = notificacionesActivas,
+                                    onActivarNotificaciones = activarNotificaciones,
                                     onMensajeInfo = viewModel::reportarMensajeInfo,
                                     onErrorLocal = viewModel::reportarErrorMensaje
                                 )
@@ -732,7 +853,23 @@ fun AppTallerCorbatinesYTirantes(
                                 TallerDestination.CONFIGURACION -> ConfiguracionScreen(
                                     nombreActual = uiState.nombreTaller,
                                     monedaActual = uiState.simboloMoneda,
+                                    latitudTaller = uiState.latitudTaller,
+                                    longitudTaller = uiState.longitudTaller,
+                                    direccionTaller = uiState.direccionTaller,
+                                    tieneUbicacionTaller = uiState.tieneUbicacionTaller,
+                                    obteniendoUbicacionTaller = uiState.obteniendoUbicacionTaller,
+                                    metodosCobro = uiState.metodosCobro,
+                                    consultandoTasaBcv = uiState.consultandoTasaBcv,
                                     onGuardarConfig = viewModel::guardarConfiguracion,
+                                    onSolicitarGpsTaller = solicitarUbicacionGpsTaller,
+                                    onGuardarUbicacionTaller = viewModel::guardarUbicacionTallerManual,
+                                    onConsultarTasaEuroBcv = { viewModel.consultarTasaEuroBcv(silencioso = false) },
+                                    onGuardarTasaManual = viewModel::guardarTasaEuroBcvManual,
+                                    onGuardarCuentaNacional = viewModel::guardarCuentaNacional,
+                                    onEliminarCuentaNacional = viewModel::eliminarCuentaNacional,
+                                    onGuardarPagoMovil = viewModel::guardarPagoMovil,
+                                    onEliminarPagoMovil = viewModel::eliminarPagoMovil,
+                                    onGuardarBinance = viewModel::guardarBinance,
                                     onVolverAPedidos = { viewModel.seleccionarVista(TallerDestination.PEDIDOS) }
                                 )
 

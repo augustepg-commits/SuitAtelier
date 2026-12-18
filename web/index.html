@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SuiteAtelier — Realizar pedido en línea</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
   <style>
     :root {
       --bg: #F8F4EE;
@@ -431,7 +436,7 @@
       padding: 12px 16px;
       display: flex;
       justify-content: center;
-      z-index: 20;
+      z-index: 1100;
     }
 
     .sticky-inner {
@@ -459,6 +464,437 @@
       min-width: 170px;
     }
 
+    .delivery-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 560px) {
+      .delivery-group {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .delivery-btn {
+      min-height: 48px;
+      padding: 10px 10px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-low);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .delivery-btn.active {
+      background: var(--primary);
+      color: #FEFDFB;
+      border-color: var(--primary);
+    }
+
+    .courier-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 520px) {
+      .courier-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .courier-card {
+      min-height: 74px;
+      padding: 10px 8px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .courier-card:hover {
+      border-color: var(--taupe);
+    }
+
+    .courier-card.active {
+      border-color: var(--primary);
+      background: #FBF7F2;
+      box-shadow: 0 0 0 2px rgba(120, 96, 73, 0.18);
+    }
+
+    .courier-logo {
+      width: 100%;
+      max-width: 112px;
+      height: 30px;
+      display: block;
+    }
+
+    .courier-sub {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .map-canvas {
+      position: relative;
+      z-index: 1;
+      isolation: isolate;
+      width: 100%;
+      height: 270px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      margin-top: 8px;
+      overflow: hidden;
+    }
+
+    .map-search-results {
+      margin-top: 6px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(38, 30, 23, 0.08);
+    }
+
+    .map-search-item {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.85rem;
+      text-align: left;
+      cursor: pointer;
+      display: block;
+    }
+
+    .map-search-item:last-child {
+      border-bottom: none;
+    }
+
+    .map-search-item:hover {
+      background: var(--surface-low);
+    }
+
+    .leaflet-pin-workshop {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: #786049;
+      color: #FEFDFB;
+      border: 2.5px solid #FEFDFB;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+    }
+
+    .leaflet-pin-customer {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #145374;
+      color: #FFFFFF;
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.8rem;
+    }
+
+    .delivery-quote-card {
+      background: var(--surface);
+      border: 1.5px solid var(--primary);
+      border-radius: 12px;
+      padding: 12px;
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .delivery-quote-card strong {
+      color: var(--primary);
+      font-size: 1rem;
+    }
+
+    .delivery-quote-card span {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .benefits-card {
+      background: #F4EFE7;
+      border: 1.5px solid #D9CBB9;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .benefits-card h3 {
+      margin: 0 0 6px;
+      font-size: 0.92rem;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .benefits-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.84rem;
+      color: var(--text);
+    }
+
+    .benefits-list li {
+      margin-bottom: 4px;
+    }
+
+    .benefits-list li:last-child {
+      margin-bottom: 0;
+    }
+
+    .two-col-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .two-col-fields {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .rate-pill-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-low);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 0.88rem;
+    }
+
+    .rate-pill-text strong {
+      color: var(--primary);
+      display: block;
+      font-size: 0.94rem;
+    }
+
+    .rate-pill-text span {
+      color: var(--text-muted);
+      font-size: 0.78rem;
+    }
+
+    .mini-btn {
+      min-height: 36px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--primary);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      flex-shrink: 0;
+    }
+
+    .mini-btn:hover {
+      background: var(--surface-alt);
+    }
+
+    .pay-mode-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    @media (max-width: 520px) {
+      .pay-mode-group {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .pay-mode-btn {
+      min-height: 54px;
+      padding: 10px 10px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-low);
+      color: var(--text);
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      text-align: center;
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .pay-mode-btn strong {
+      font-size: 0.9rem;
+    }
+
+    .pay-mode-btn span {
+      font-size: 0.75rem;
+      opacity: 0.85;
+    }
+
+    .pay-mode-btn.active {
+      background: var(--primary);
+      color: #FEFDFB;
+      border-color: var(--primary);
+    }
+
+    .notice-fabricacion {
+      background: #FFF6E5;
+      border: 1.5px solid #E2B86B;
+      color: #6B4600;
+      border-radius: 12px;
+      padding: 11px 13px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .pay-box {
+      background: var(--surface-low);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .abono-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .pay-tabs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .pay-tab {
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pay-tab.active {
+      background: var(--primary);
+      color: #FEFDFB;
+      border-color: var(--primary);
+    }
+
+    .bank-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .account-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .cred-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid var(--surface-low);
+      font-size: 0.9rem;
+    }
+
+    .cred-row:last-child {
+      border-bottom: none;
+    }
+
+    .cred-label {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      display: block;
+    }
+
+    .cred-value {
+      font-weight: 700;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .amount-highlight {
+      background: var(--surface-alt);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .amount-highlight strong {
+      font-size: 1.08rem;
+      color: var(--primary);
+    }
+
+    .bs-sub {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
     .hidden {
       display: none !important;
     }
@@ -466,7 +902,7 @@
 </head>
 <body>
   <header>
-    <h1 id="store-title">Catálogo de pedidos</h1>
+    <h1 id="store-title">SuiteAtelier</h1>
     <p id="store-subtitle">Selecciona tus productos y envía tu pedido en segundos</p>
   </header>
 
@@ -501,6 +937,13 @@
 
       <section id="checkout-card" class="card hidden" style="margin-top: 20px;">
         <h2 class="section-title">Tu carrito y datos</h2>
+        <div id="bcv-rate-bar" class="rate-pill-bar">
+          <div class="rate-pill-text">
+            <strong id="bcv-rate-label">Tasa Euro BCV: cargando…</strong>
+            <span id="bcv-rate-sub">Usada para calcular pagos en Bolívares</span>
+          </div>
+          <button type="button" id="refresh-bcv-btn" class="mini-btn">↻ Actualizar</button>
+        </div>
         <div id="cart-summary"></div>
 
         <form id="order-form" style="margin-top: 16px;" novalidate>
@@ -544,12 +987,263 @@
           </div>
 
           <div class="field">
+            <label id="delivery-label">Método de entrega *</label>
+            <div
+              id="delivery-group"
+              class="delivery-group"
+              role="radiogroup"
+              aria-labelledby="delivery-label"
+            >
+              <button
+                type="button"
+                class="delivery-btn active"
+                data-delivery="retiro"
+                role="radio"
+                aria-checked="true"
+              >
+                <span>🏪</span><span>Retiro en persona</span>
+              </button>
+              <button
+                type="button"
+                class="delivery-btn"
+                data-delivery="delivery"
+                role="radio"
+                aria-checked="false"
+              >
+                <span>🛵</span><span>Delivery</span>
+              </button>
+              <button
+                type="button"
+                class="delivery-btn"
+                data-delivery="envio_nacional"
+                role="radio"
+                aria-checked="false"
+              >
+                <span>📦</span><span>Envío nacional</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="delivery-panel" class="pay-box hidden">
+            <div id="delivery-config-warning" class="banner error hidden" style="margin-bottom: 10px;"></div>
+
+            <div id="delivery-maps-wrap">
+              <div class="field" style="margin-bottom: 8px;">
+                <label for="delivery-address-input">Tu ubicación exacta para el Delivery *</label>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;">
+                  <input
+                    id="delivery-address-input"
+                    type="text"
+                    maxlength="300"
+                    placeholder="Busca tu urbanización, calle o punto de referencia…"
+                    style="flex:1 1 200px;min-width:0;"
+                  />
+                  <button type="button" id="delivery-search-btn" class="mini-btn" style="min-height:48px;">
+                    🔍 Buscar
+                  </button>
+                  <button type="button" id="delivery-gps-btn" class="mini-btn" style="min-height:48px;">
+                    📍 Mi ubicación
+                  </button>
+                </div>
+                <div id="delivery-search-results" class="map-search-results hidden"></div>
+              </div>
+              <p class="helper-text" style="text-align:left;margin:0 0 6px;">
+                Busca tu zona, usa tu ubicación actual o toca/arrastra el pin en el mapa para calcular la tarifa del Delivery.
+              </p>
+              <div id="delivery-map" class="map-canvas"></div>
+              <div id="delivery-quote-card" class="delivery-quote-card hidden">
+                <strong id="delivery-quote-price">Delivery: $0.00</strong>
+                <span id="delivery-quote-eta"></span>
+                <span id="delivery-quote-address"></span>
+              </div>
+              <div id="delivery-route-error" class="banner error hidden" style="margin-top: 8px; margin-bottom: 0;"></div>
+            </div>
+
+            <div id="delivery-manual-wrap" class="field hidden" style="margin-bottom: 0;">
+              <label for="delivery-manual-address">Dirección de entrega *</label>
+              <input
+                id="delivery-manual-address"
+                type="text"
+                maxlength="300"
+                placeholder="Ej. Urbanización, calle, casa o edificio y punto de referencia"
+              />
+            </div>
+          </div>
+
+          <div id="envio-panel" class="pay-box hidden">
+            <label id="courier-label" style="display:block;font-size:0.88rem;font-weight:700;margin-bottom:8px;">
+              Elige la empresa de envío nacional *
+            </label>
+            <div
+              id="courier-group"
+              class="courier-grid"
+              role="radiogroup"
+              aria-labelledby="courier-label"
+            >
+              <button type="button" class="courier-card" data-courier="mrw" role="radio" aria-checked="false" aria-label="MRW">
+                <svg class="courier-logo" viewBox="0 0 140 38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo MRW">
+                  <rect width="140" height="38" rx="8" fill="#003B8E"/>
+                  <polygon points="0,30 140,24 140,38 0,38" fill="#D71920"/>
+                  <text x="70" y="23" text-anchor="middle" fill="#FFFFFF" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-style="italic" font-size="19" letter-spacing="2">MRW</text>
+                </svg>
+                <span class="courier-sub">Envíos nacionales</span>
+              </button>
+
+              <button type="button" class="courier-card" data-courier="tealca" role="radio" aria-checked="false" aria-label="Tealca">
+                <svg class="courier-logo" viewBox="0 0 140 38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo Tealca">
+                  <rect width="140" height="38" rx="8" fill="#004B8D"/>
+                  <rect x="6" y="7" width="18" height="24" rx="4" fill="#F37021"/>
+                  <polygon points="10,19 20,13 20,25" fill="#FFFFFF"/>
+                  <text x="82" y="24" text-anchor="middle" fill="#FFFFFF" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="16" letter-spacing="1">TEALCA</text>
+                </svg>
+                <span class="courier-sub">Agencia a agencia</span>
+              </button>
+
+              <button type="button" class="courier-card" data-courier="zoom" role="radio" aria-checked="false" aria-label="Zoom">
+                <svg class="courier-logo" viewBox="0 0 140 38" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo Zoom">
+                  <rect width="140" height="38" rx="8" fill="#002F6C"/>
+                  <path d="M10 11 H34 L25 27 H8 Z" fill="#F7B500"/>
+                  <path d="M18 15 H31 L27 23 H16 Z" fill="#00A8E8"/>
+                  <text x="88" y="25" text-anchor="middle" fill="#FFFFFF" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-style="italic" font-size="17" letter-spacing="1.5">ZOOM</text>
+                </svg>
+                <span class="courier-sub">Envíos nacionales</span>
+              </button>
+            </div>
+
+            <div id="envio-fields-wrap" class="hidden">
+              <div class="two-col-fields">
+                <div class="field">
+                  <label for="envio-nombre">Nombre *</label>
+                  <input id="envio-nombre" type="text" maxlength="100" placeholder="Ej. Ana" />
+                </div>
+                <div class="field">
+                  <label for="envio-apellido">Apellido *</label>
+                  <input id="envio-apellido" type="text" maxlength="100" placeholder="Ej. López" />
+                </div>
+              </div>
+              <div class="two-col-fields">
+                <div class="field">
+                  <label for="envio-cedula">Cédula *</label>
+                  <input id="envio-cedula" type="text" maxlength="40" placeholder="Ej. V-20111222" />
+                </div>
+                <div class="field">
+                  <label for="envio-telefono">Número de teléfono *</label>
+                  <input id="envio-telefono" type="tel" maxlength="40" placeholder="Ej. +58 412 1234567" />
+                </div>
+              </div>
+              <div class="field" style="margin-bottom: 0;">
+                <label for="envio-oficina">Dirección de la oficina donde quieres que llegue *</label>
+                <textarea
+                  id="envio-oficina"
+                  rows="2"
+                  maxlength="300"
+                  placeholder="Ej. Oficina MRW / Tealca / Zoom Chacao, Av. Francisco de Miranda…"
+                ></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label id="payment-mode-label">¿Deseas pagar ahora o luego? *</label>
+            <div class="benefits-card">
+              <h3>⚡ ¿Por qué te conviene pagar por adelantado?</h3>
+              <ul class="benefits-list">
+                <li><strong>Pagar ahora (100%):</strong> tu pedido entra a <strong>fabricación inmediata</strong> desde este mismo momento, sin esperas ni turnos.</li>
+                <li><strong>Pagar abono:</strong> aseguras tus materiales y reservas tu fecha de elaboración frente a pedidos sin pago.</li>
+                <li><strong>Pagar luego:</strong> envías tu solicitud, pero queda en cola hasta coordinar y verificar el pago.</li>
+              </ul>
+            </div>
+            <div
+              id="payment-mode-group"
+              class="pay-mode-group"
+              role="radiogroup"
+              aria-labelledby="payment-mode-label"
+            >
+              <button
+                type="button"
+                class="pay-mode-btn"
+                data-pay-mode="pago_completo"
+                role="radio"
+                aria-checked="false"
+              >
+                <strong>Pagar ahora</strong>
+                <span>100% total</span>
+              </button>
+              <button
+                type="button"
+                class="pay-mode-btn"
+                data-pay-mode="abono"
+                role="radio"
+                aria-checked="false"
+              >
+                <strong>Pagar abono</strong>
+                <span>Monto parcial</span>
+              </button>
+              <button
+                type="button"
+                class="pay-mode-btn active"
+                data-pay-mode="pagar_luego"
+                role="radio"
+                aria-checked="true"
+              >
+                <strong>Pagar luego</strong>
+                <span>Al coordinar</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="fabricacion-notice" class="notice-fabricacion hidden">
+            ⚡ Al pagar el total completo, tu pedido empieza a fabricarse desde este mismo momento.
+          </div>
+
+          <div id="abono-panel" class="pay-box hidden">
+            <div class="field" style="margin-bottom: 6px;">
+              <label for="abono-usd-input">Monto del abono (en USD)</label>
+              <div class="abono-presets">
+                <button type="button" id="abono-preset-50" class="phone-chip">50%</button>
+                <button type="button" id="abono-preset-30" class="phone-chip">30%</button>
+              </div>
+              <input
+                id="abono-usd-input"
+                type="number"
+                step="0.01"
+                min="0.01"
+                inputmode="decimal"
+                placeholder="Ej. 15.00"
+              />
+              <p id="abono-bs-hint" class="bs-sub" style="margin: 6px 0 0;"></p>
+            </div>
+          </div>
+
+          <div id="payment-details-panel" class="pay-box hidden">
+            <label style="display:block;font-size:0.88rem;font-weight:700;margin-bottom:8px;">
+              Elige cómo deseas pagar
+            </label>
+            <div id="payment-method-tabs" class="pay-tabs"></div>
+            <div id="payment-account-chips" class="bank-chips"></div>
+            <div id="payment-account-card" class="account-card"></div>
+            <div id="payment-no-methods" class="banner error hidden" style="margin-bottom: 10px;">
+              El taller aún no tiene cuentas activas publicadas para pagos en línea. Puedes elegir «Pagar luego».
+            </div>
+
+            <div class="field" style="margin-bottom: 0;">
+              <label for="payment-ref-input">Número de referencia / comprobante *</label>
+              <input
+                id="payment-ref-input"
+                type="text"
+                maxlength="120"
+                placeholder="Ej. últimos 6 dígitos o ID de transacción"
+              />
+            </div>
+          </div>
+
+          <div class="field">
             <label for="client-notes">Notas del pedido (opcional)</label>
             <textarea
               id="client-notes"
               rows="2"
               maxlength="500"
-              placeholder="Color, talla o fecha aproximada de entrega"
+              placeholder="Hora aproximada de retiro, color o talla"
             ></textarea>
           </div>
 
@@ -602,11 +1296,33 @@
 
     const state = {
       storeId: "",
-      storeName: "Catálogo de pedidos",
+      storeName: "SuiteAtelier",
       currency: "$",
       products: [],
       cart: new Map(),
       search: "",
+      deliveryMethod: "retiro",
+      paymentMode: "pagar_luego",
+      paymentMethod: "",
+      selectedAccountIndex: 0,
+      abonoUsdInput: "",
+      bcvEuroRate: 0,
+      bcvEuroUpdated: "",
+      bcvEuroSource: "",
+      workshopLocation: null,
+      deliveryCostoUsd: 0,
+      deliveryDistanciaKm: 0,
+      deliveryDireccion: "",
+      deliveryLat: null,
+      deliveryLng: null,
+      deliveryEtaText: "",
+      deliveryQuoteReady: false,
+      envioEmpresa: "",
+      paymentMethods: {
+        cuentasNacionales: [],
+        pagosMoviles: [],
+        binance: null
+      },
       submitting: false,
     };
 
@@ -623,6 +1339,10 @@
       catalogGrid: document.getElementById("catalog-grid"),
       emptyCatalog: document.getElementById("empty-catalog"),
       checkoutCard: document.getElementById("checkout-card"),
+      bcvRateBar: document.getElementById("bcv-rate-bar"),
+      bcvRateLabel: document.getElementById("bcv-rate-label"),
+      bcvRateSub: document.getElementById("bcv-rate-sub"),
+      refreshBcvBtn: document.getElementById("refresh-bcv-btn"),
       cartSummary: document.getElementById("cart-summary"),
       orderForm: document.getElementById("order-form"),
       formError: document.getElementById("form-error"),
@@ -630,10 +1350,48 @@
       clientPhoneCode: document.getElementById("client-phone-code"),
       clientPhone: document.getElementById("client-phone"),
       phoneCodeChips: document.getElementById("phone-code-chips"),
+      deliveryGroup: document.getElementById("delivery-group"),
+      deliveryPanel: document.getElementById("delivery-panel"),
+      deliveryConfigWarning: document.getElementById("delivery-config-warning"),
+      deliveryMapsWrap: document.getElementById("delivery-maps-wrap"),
+      deliveryAddressInput: document.getElementById("delivery-address-input"),
+      deliverySearchBtn: document.getElementById("delivery-search-btn"),
+      deliverySearchResults: document.getElementById("delivery-search-results"),
+      deliveryGpsBtn: document.getElementById("delivery-gps-btn"),
+      deliveryMap: document.getElementById("delivery-map"),
+      deliveryQuoteCard: document.getElementById("delivery-quote-card"),
+      deliveryQuotePrice: document.getElementById("delivery-quote-price"),
+      deliveryQuoteEta: document.getElementById("delivery-quote-eta"),
+      deliveryQuoteAddress: document.getElementById("delivery-quote-address"),
+      deliveryRouteError: document.getElementById("delivery-route-error"),
+      deliveryManualWrap: document.getElementById("delivery-manual-wrap"),
+      deliveryManualAddress: document.getElementById("delivery-manual-address"),
+      envioPanel: document.getElementById("envio-panel"),
+      courierGroup: document.getElementById("courier-group"),
+      envioFieldsWrap: document.getElementById("envio-fields-wrap"),
+      envioNombre: document.getElementById("envio-nombre"),
+      envioApellido: document.getElementById("envio-apellido"),
+      envioCedula: document.getElementById("envio-cedula"),
+      envioTelefono: document.getElementById("envio-telefono"),
+      envioOficina: document.getElementById("envio-oficina"),
+      paymentModeGroup: document.getElementById("payment-mode-group"),
+      fabricacionNotice: document.getElementById("fabricacion-notice"),
+      abonoPanel: document.getElementById("abono-panel"),
+      abonoPreset50: document.getElementById("abono-preset-50"),
+      abonoPreset30: document.getElementById("abono-preset-30"),
+      abonoUsdInput: document.getElementById("abono-usd-input"),
+      abonoBsHint: document.getElementById("abono-bs-hint"),
+      paymentDetailsPanel: document.getElementById("payment-details-panel"),
+      paymentMethodTabs: document.getElementById("payment-method-tabs"),
+      paymentAccountChips: document.getElementById("payment-account-chips"),
+      paymentAccountCard: document.getElementById("payment-account-card"),
+      paymentNoMethods: document.getElementById("payment-no-methods"),
+      paymentRefInput: document.getElementById("payment-ref-input"),
       clientNotes: document.getElementById("client-notes"),
       submitOrderBtn: document.getElementById("submit-order-btn"),
       successView: document.getElementById("success-view"),
       successTitle: document.getElementById("success-title"),
+      successSubtitle: document.getElementById("success-subtitle"),
       successSummary: document.getElementById("success-summary"),
       newOrderBtn: document.getElementById("new-order-btn"),
       stickyBar: document.getElementById("sticky-bar"),
@@ -643,6 +1401,12 @@
     };
 
     let db = null;
+    let leafletLoadPromise = null;
+    let deliveryMapInstance = null;
+    let workshopMarker = null;
+    let customerMarker = null;
+    let routePolyline = null;
+    let searchDebounceTimer = null;
 
     const SUGGESTED_COUNTRIES = [
       { iso: "VE", flag: "🇻🇪", name: "Venezuela", code: "+58" },
@@ -1073,7 +1837,932 @@
       }
     }
 
-    function renderSummaryInto(container, selected, total) {
+    function formatDeliveryLabel(method, envioEmpresa = "") {
+      if (method === "delivery") return "Delivery";
+      if (method === "envio_nacional") {
+        const courier = formatCourierLabel(envioEmpresa);
+        return courier ? `Envío nacional (${courier})` : "Envío nacional";
+      }
+      return "Retiro en persona";
+    }
+
+    function formatCourierLabel(code) {
+      const normalized = String(code || "").trim().toLowerCase();
+      if (normalized === "mrw") return "MRW";
+      if (normalized === "tealca") return "Tealca";
+      if (normalized === "zoom") return "Zoom";
+      return "";
+    }
+
+    function formatPaymentModeLabel(mode) {
+      if (mode === "pago_completo") return "Pago completo (Fabricación inmediata)";
+      if (mode === "abono") return "Abono parcial";
+      return "Pagar luego";
+    }
+
+    function formatPaymentChannelLabel(channel) {
+      if (channel === "pago_movil") return "Pago Móvil";
+      if (channel === "banco_nacional") return "Banco Nacional";
+      if (channel === "binance") return "Binance Pay";
+      return "";
+    }
+
+    function formatBs(usdAmount) {
+      if (!Number.isFinite(state.bcvEuroRate) || state.bcvEuroRate <= 0) return "";
+      const bs = (Number.isFinite(usdAmount) ? usdAmount : 0) * state.bcvEuroRate;
+      return `Bs. ${bs.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function calcBsNumeric(usdAmount) {
+      if (!Number.isFinite(state.bcvEuroRate) || state.bcvEuroRate <= 0) return 0;
+      const bs = (Number.isFinite(usdAmount) ? usdAmount : 0) * state.bcvEuroRate;
+      return Number(bs.toFixed(2));
+    }
+
+    function getSubtotalUsd() {
+      return Number(
+        getSelectedItems().reduce((sum, x) => sum + x.qty * x.product.precioVenta, 0).toFixed(2)
+      );
+    }
+
+    function getDeliveryFeeUsd() {
+      if (state.deliveryMethod !== "delivery") return 0;
+      if (!state.deliveryQuoteReady || !Number.isFinite(state.deliveryCostoUsd)) return 0;
+      return Number(Math.max(0, state.deliveryCostoUsd).toFixed(2));
+    }
+
+    function getCartTotalUsd() {
+      return Number((getSubtotalUsd() + getDeliveryFeeUsd()).toFixed(2));
+    }
+
+    function getPayableUsd(totalAmount) {
+      if (state.paymentMode === "pago_completo") return Number(totalAmount.toFixed(2));
+      if (state.paymentMode === "abono") {
+        const parsed = parseFloat(String(state.abonoUsdInput || "").replace(",", "."));
+        return Number.isFinite(parsed) && parsed > 0 ? Number(parsed.toFixed(2)) : 0;
+      }
+      return 0;
+    }
+
+    function hasValidWorkshopLocation() {
+      const loc = state.workshopLocation;
+      return Boolean(
+        loc &&
+        Number.isFinite(loc.lat) &&
+        Number.isFinite(loc.lng) &&
+        loc.lat >= -90 && loc.lat <= 90 &&
+        loc.lng >= -180 && loc.lng <= 180 &&
+        (loc.lat !== 0 || loc.lng !== 0)
+      );
+    }
+
+    function canUseAutoDeliveryMap() {
+      return hasValidWorkshopLocation();
+    }
+
+    function loadLeafletScriptUrl(url) {
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = url;
+        script.async = true;
+        script.crossOrigin = "";
+        script.onload = () => {
+          if (window.L) resolve(window.L);
+          else reject(new Error("LEAFLET_GLOBAL_MISSING"));
+        };
+        script.onerror = () => reject(new Error("LEAFLET_SCRIPT_ERROR"));
+        document.head.appendChild(script);
+      });
+    }
+
+    function loadLeafletApi() {
+      if (window.L && typeof window.L.map === "function") {
+        return Promise.resolve(window.L);
+      }
+      if (leafletLoadPromise) return leafletLoadPromise;
+      leafletLoadPromise = (async () => {
+        const urls = [
+          "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
+          "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+        ];
+        for (const url of urls) {
+          try {
+            return await loadLeafletScriptUrl(url);
+          } catch (_) {
+            // Try fallback CDN
+          }
+        }
+        leafletLoadPromise = null;
+        throw new Error("LEAFLET_LOAD_FAILED");
+      })();
+      return leafletLoadPromise;
+    }
+
+    function setDeliveryRouteError(msg) {
+      if (!msg) {
+        el.deliveryRouteError.classList.add("hidden");
+        el.deliveryRouteError.textContent = "";
+      } else {
+        el.deliveryRouteError.textContent = msg;
+        el.deliveryRouteError.classList.remove("hidden");
+      }
+    }
+
+    function hideDeliverySearchResults() {
+      el.deliverySearchResults.classList.add("hidden");
+      el.deliverySearchResults.replaceChildren();
+    }
+
+    function renderDeliveryQuoteCard() {
+      if (state.deliveryMethod !== "delivery" || !state.deliveryQuoteReady) {
+        el.deliveryQuoteCard.classList.add("hidden");
+        return;
+      }
+      const feeUsd = getDeliveryFeeUsd();
+      const bsStr = formatBs(feeUsd);
+      el.deliveryQuotePrice.textContent = bsStr
+        ? `Delivery: ${formatMoney(feeUsd)} (${bsStr})`
+        : `Delivery: ${formatMoney(feeUsd)}`;
+      el.deliveryQuoteEta.textContent = state.deliveryEtaText || "Calculado según ruta por calles";
+      el.deliveryQuoteAddress.textContent = state.deliveryDireccion
+        ? `Destino: ${state.deliveryDireccion}`
+        : "";
+      el.deliveryQuoteCard.classList.remove("hidden");
+    }
+
+    function formatEtaMinutes(seconds) {
+      if (!Number.isFinite(seconds) || seconds <= 0) return "";
+      const mins = Math.max(1, Math.round(seconds / 60));
+      return `Tiempo estimado de recorrido: ~${mins} min`;
+    }
+
+    function clearRouteVisuals() {
+      if (routePolyline && deliveryMapInstance) {
+        deliveryMapInstance.removeLayer(routePolyline);
+        routePolyline = null;
+      }
+    }
+
+    function drawLeafletRoute(coordinatesLatLng, origin, dest) {
+      if (!deliveryMapInstance || !window.L) return;
+      clearRouteVisuals();
+      if (Array.isArray(coordinatesLatLng) && coordinatesLatLng.length > 1) {
+        routePolyline = window.L.polyline(coordinatesLatLng, {
+          color: "#145374",
+          weight: 5,
+          opacity: 0.9
+        }).addTo(deliveryMapInstance);
+        deliveryMapInstance.fitBounds(routePolyline.getBounds(), { padding: [36, 36] });
+      } else {
+        const bounds = window.L.latLngBounds([
+          [origin.lat, origin.lng],
+          [dest.lat, dest.lng]
+        ]);
+        deliveryMapInstance.fitBounds(bounds, { padding: [36, 36] });
+      }
+    }
+
+    async function computeTrafficRoute(origin, dest) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 9000);
+      try {
+        const url =
+          `https://router.project-osrm.org/route/v1/driving/` +
+          `${origin.lng},${origin.lat};${dest.lng},${dest.lat}` +
+          `?overview=full&geometries=geojson`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) {
+          throw new Error(`OSRM_HTTP_${res.status}`);
+        }
+        const data = await res.json();
+        const route = data && data.code === "Ok" && Array.isArray(data.routes) ? data.routes[0] : null;
+        if (!route || !Number.isFinite(Number(route.distance))) {
+          throw new Error("ROUTE_NO_DISTANCE");
+        }
+        const coords = route.geometry && Array.isArray(route.geometry.coordinates)
+          ? route.geometry.coordinates.map(([lng, lat]) => [lat, lng])
+          : [];
+        return {
+          distanceMeters: Number(route.distance),
+          durationSeconds: Number(route.duration || 0),
+          coordinatesLatLng: coords
+        };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function reverseGeocodeLatLng(lat, lng) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const url =
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
+          `&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&accept-language=es`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) return "";
+        const data = await res.json();
+        return data && data.display_name ? String(data.display_name) : "";
+      } catch (_) {
+        return "";
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function parseDirectCoordinatesText(text) {
+      const clean = String(text || "").trim();
+      if (!clean) return null;
+      const patterns = [
+        /@(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)/,
+        /[?&](?:q|query|ll|mlat)=(-?\d{1,3}(?:\.\d+)?)\s*[,&]\s*(?:mlon=)?(-?\d{1,3}(?:\.\d+)?)/,
+        /^\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/
+      ];
+      for (const rx of patterns) {
+        const m = clean.match(rx);
+        if (!m) continue;
+        const lat = Number(m[1]);
+        const lng = Number(m[2]);
+        if (
+          Number.isFinite(lat) && Number.isFinite(lng) &&
+          lat >= -90 && lat <= 90 &&
+          lng >= -180 && lng <= 180 &&
+          (lat !== 0 || lng !== 0)
+        ) {
+          return { lat, lng };
+        }
+      }
+      return null;
+    }
+
+    async function searchDeliveryAddress(autoSelectFirst = false) {
+      const query = el.deliveryAddressInput.value.trim();
+      if (query.length < 3) {
+        hideDeliverySearchResults();
+        return;
+      }
+
+      const directCoords = parseDirectCoordinatesText(query);
+      if (directCoords) {
+        hideDeliverySearchResults();
+        await selectDeliveryDestination(directCoords.lat, directCoords.lng);
+        return;
+      }
+
+      setDeliveryRouteError("");
+      el.deliverySearchBtn.disabled = true;
+      const prevBtn = el.deliverySearchBtn.textContent;
+      el.deliverySearchBtn.textContent = "Buscando…";
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 7000);
+      try {
+        let viewboxParam = "";
+        if (hasValidWorkshopLocation()) {
+          const d = 0.35;
+          const lat = Number(state.workshopLocation.lat);
+          const lng = Number(state.workshopLocation.lng);
+          viewboxParam = `&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}`;
+        }
+        const url =
+          `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=es` +
+          `&q=${encodeURIComponent(query)}${viewboxParam}`;
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error("NOMINATIM_HTTP");
+        const items = await res.json();
+
+        el.deliverySearchResults.replaceChildren();
+        if (!Array.isArray(items) || items.length === 0) {
+          hideDeliverySearchResults();
+          if (autoSelectFirst) {
+            setDeliveryRouteError(
+              "No encontramos esa dirección exacta. Prueba con el nombre de tu urbanización/ciudad o toca el pin en el mapa."
+            );
+          }
+          return;
+        }
+
+        if (autoSelectFirst && items.length === 1) {
+          hideDeliverySearchResults();
+          const only = items[0];
+          await selectDeliveryDestination(Number(only.lat), Number(only.lon), only.display_name || query);
+          return;
+        }
+
+        for (const item of items) {
+          const lat = Number(item.lat);
+          const lon = Number(item.lon);
+          const label = String(item.display_name || query);
+          if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "map-search-item";
+          btn.textContent = label;
+          btn.addEventListener("click", () => {
+            hideDeliverySearchResults();
+            el.deliveryAddressInput.value = label;
+            selectDeliveryDestination(lat, lon, label);
+          });
+          el.deliverySearchResults.appendChild(btn);
+        }
+        el.deliverySearchResults.classList.remove("hidden");
+      } catch (_) {
+        hideDeliverySearchResults();
+        if (autoSelectFirst) {
+          setDeliveryRouteError("No pudimos buscar la dirección ahora. Toca o arrastra el pin directo en el mapa.");
+        }
+      } finally {
+        clearTimeout(timer);
+        el.deliverySearchBtn.disabled = false;
+        el.deliverySearchBtn.textContent = prevBtn;
+      }
+    }
+
+    function placeOrMoveCustomerMarker(lat, lng) {
+      if (!deliveryMapInstance || !window.L) return;
+      if (!customerMarker) {
+        const customerIcon = window.L.divIcon({
+          className: "",
+          html: '<div class="leaflet-pin-customer" title="Tu ubicación">Tú</div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        customerMarker = window.L.marker([lat, lng], {
+          draggable: true,
+          icon: customerIcon
+        }).addTo(deliveryMapInstance);
+        customerMarker.on("dragend", () => {
+          const pos = customerMarker.getLatLng();
+          if (pos) {
+            selectDeliveryDestination(pos.lat, pos.lng);
+          }
+        });
+      } else {
+        customerMarker.setLatLng([lat, lng]);
+        if (!deliveryMapInstance.hasLayer(customerMarker)) {
+          customerMarker.addTo(deliveryMapInstance);
+        }
+      }
+    }
+
+    async function selectDeliveryDestination(lat, lng, providedAddress = "") {
+      if (!hasValidWorkshopLocation()) return;
+      hideDeliverySearchResults();
+      setDeliveryRouteError("");
+      setFormError("");
+      state.deliveryLat = Number(lat);
+      state.deliveryLng = Number(lng);
+      state.deliveryQuoteReady = false;
+      renderDeliveryQuoteCard();
+
+      placeOrMoveCustomerMarker(state.deliveryLat, state.deliveryLng);
+
+      const resolvedAddress = providedAddress.trim() ||
+        (await reverseGeocodeLatLng(state.deliveryLat, state.deliveryLng)) ||
+        `${state.deliveryLat.toFixed(5)}, ${state.deliveryLng.toFixed(5)}`;
+      state.deliveryDireccion = resolvedAddress.slice(0, 300);
+      if (!providedAddress && el.deliveryAddressInput) {
+        el.deliveryAddressInput.value = state.deliveryDireccion;
+      }
+
+      try {
+        const origin = {
+          lat: Number(state.workshopLocation.lat),
+          lng: Number(state.workshopLocation.lng)
+        };
+        const dest = { lat: state.deliveryLat, lng: state.deliveryLng };
+        const route = await computeTrafficRoute(origin, dest);
+        // Secret pricing tariff (never displayed or exposed to the customer)
+        const km = Math.max(0, route.distanceMeters / 1000);
+        state.deliveryDistanciaKm = Number(km.toFixed(2));
+        state.deliveryCostoUsd = Number((km / 2).toFixed(2));
+        state.deliveryEtaText = formatEtaMinutes(route.durationSeconds);
+        state.deliveryQuoteReady = true;
+
+        drawLeafletRoute(route.coordinatesLatLng, origin, dest);
+        renderDeliveryQuoteCard();
+        renderCart();
+      } catch (err) {
+        console.error(err);
+        state.deliveryCostoUsd = 0;
+        state.deliveryDistanciaKm = 0;
+        state.deliveryEtaText = "";
+        state.deliveryQuoteReady = false;
+        clearRouteVisuals();
+        renderDeliveryQuoteCard();
+        renderCart();
+        setDeliveryRouteError(
+          "No pudimos calcular la ruta hasta ese punto. Intenta elegir otra dirección o mover el pin a una calle cercana."
+        );
+      }
+    }
+
+    async function ensureDeliveryMapInitialized() {
+      if (!canUseAutoDeliveryMap()) {
+        el.deliveryMapsWrap.classList.add("hidden");
+        el.deliveryManualWrap.classList.remove("hidden");
+        el.deliveryConfigWarning.textContent =
+          "El taller aún no ha fijado su ubicación de origen en la app. Escribe tu dirección exacta para coordinar el Delivery.";
+        el.deliveryConfigWarning.classList.remove("hidden");
+        return;
+      }
+
+      el.deliveryConfigWarning.classList.add("hidden");
+      el.deliveryMapsWrap.classList.remove("hidden");
+      el.deliveryManualWrap.classList.add("hidden");
+
+      try {
+        const L = await loadLeafletApi();
+        const origin = {
+          lat: Number(state.workshopLocation.lat),
+          lng: Number(state.workshopLocation.lng)
+        };
+
+        if (!deliveryMapInstance) {
+          deliveryMapInstance = L.map(el.deliveryMap, {
+            center: [origin.lat, origin.lng],
+            zoom: 13
+          });
+
+          L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19,
+            attribution: "&copy; OpenStreetMap"
+          }).addTo(deliveryMapInstance);
+
+          const workshopIcon = L.divIcon({
+            className: "",
+            html: '<div class="leaflet-pin-workshop" title="Taller">T</div>',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+          });
+          workshopMarker = L.marker([origin.lat, origin.lng], {
+            icon: workshopIcon
+          }).addTo(deliveryMapInstance);
+          workshopMarker.bindTooltip(state.storeName || "Taller", { direction: "top" });
+
+          deliveryMapInstance.on("click", (evt) => {
+            if (!evt || !evt.latlng) return;
+            selectDeliveryDestination(evt.latlng.lat, evt.latlng.lng);
+          });
+        } else {
+          if (workshopMarker) workshopMarker.setLatLng([origin.lat, origin.lng]);
+          if (!state.deliveryQuoteReady) {
+            deliveryMapInstance.setView([origin.lat, origin.lng], 13);
+          }
+        }
+        setTimeout(() => {
+          if (deliveryMapInstance) deliveryMapInstance.invalidateSize();
+        }, 120);
+      } catch (err) {
+        console.error(err);
+        el.deliveryMapsWrap.classList.add("hidden");
+        el.deliveryManualWrap.classList.remove("hidden");
+        el.deliveryConfigWarning.textContent =
+          "No pudimos cargar el mapa en este momento. Escribe tu dirección exacta y coordinaremos el envío contigo.";
+        el.deliveryConfigWarning.classList.remove("hidden");
+      }
+    }
+
+    function requestCustomerBrowserGps() {
+      if (!navigator.geolocation) {
+        setDeliveryRouteError("Tu navegador no soporta geolocalización. Busca tu dirección o toca en el mapa.");
+        return;
+      }
+      setDeliveryRouteError("");
+      el.deliveryGpsBtn.disabled = true;
+      const prevTxt = el.deliveryGpsBtn.textContent;
+      el.deliveryGpsBtn.textContent = "Ubicando…";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          el.deliveryGpsBtn.disabled = false;
+          el.deliveryGpsBtn.textContent = prevTxt;
+          selectDeliveryDestination(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => {
+          el.deliveryGpsBtn.disabled = false;
+          el.deliveryGpsBtn.textContent = prevTxt;
+          setDeliveryRouteError(
+            "No pudimos obtener tu GPS. Permite el acceso a ubicación o selecciona tu punto directo en el mapa."
+          );
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
+    }
+
+    function setCourier(courier) {
+      const normalized = ["mrw", "tealca", "zoom"].includes(courier) ? courier : "";
+      state.envioEmpresa = normalized;
+      const cards = el.courierGroup.querySelectorAll("button[data-courier]");
+      cards.forEach((btn) => {
+        const active = btn.dataset.courier === normalized;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-checked", active ? "true" : "false");
+      });
+      const hasCourier = normalized.length > 0;
+      el.envioFieldsWrap.classList.toggle("hidden", !hasCourier);
+      if (hasCourier) {
+        const label = formatCourierLabel(normalized);
+        el.envioOficina.placeholder = `Oficina ${label} donde quieres que llegue (ej. Chacao, Av. Principal…)`;
+      }
+      setFormError("");
+    }
+
+    function setupCourierSelector() {
+      const cards = el.courierGroup.querySelectorAll("button[data-courier]");
+      cards.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setCourier(btn.dataset.courier);
+        });
+      });
+    }
+
+    function getAvailablePaymentTabs() {
+      const tabs = [];
+      if (state.paymentMethods.pagosMoviles.length > 0) {
+        tabs.push({ id: "pago_movil", label: "📱 Pago móvil" });
+      }
+      if (state.paymentMethods.cuentasNacionales.length > 0) {
+        tabs.push({ id: "banco_nacional", label: "🏦 Banco Nacional" });
+      }
+      if (state.paymentMethods.binance) {
+        tabs.push({ id: "binance", label: "💎 Binance" });
+      }
+      return tabs;
+    }
+
+    async function fetchLiveBcvEuroRate(manualRefresh = false) {
+      if (manualRefresh) {
+        el.bcvRateLabel.textContent = "Consultando tasa Euro BCV…";
+      }
+      const endpoints = [
+        { url: "https://pydolarve.org/api/v1/euro?page=bcv", label: "pydolarve" },
+        { url: "https://ve.dolarapi.com/v1/euros/oficial", label: "dolarapi" },
+        { url: "https://ve.dolarapi.com/v1/euros/oficial/ultimo", label: "dolarapi" }
+      ];
+      for (const ep of endpoints) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(ep.url, { signal: controller.signal, cache: "no-store" });
+          clearTimeout(timer);
+          if (!res.ok) continue;
+          const json = await res.json();
+          const rawCandidates = [
+            json && json.price,
+            json && json.data && json.data.price,
+            json && json.monitors && json.monitors.bcv && json.monitors.bcv.price,
+            json && json.promedio,
+            json && json.venta,
+            json && json.compra
+          ];
+          const validRate = rawCandidates
+            .map((v) => Number(typeof v === "string" ? v.replace(",", ".") : v))
+            .find((v) => Number.isFinite(v) && v > 0 && v < 1000000000);
+          if (validRate) {
+            state.bcvEuroRate = validRate;
+            state.bcvEuroUpdated =
+              (json && (json.last_update || json.fechaActualizacion)) ||
+              new Date().toLocaleDateString("es-VE");
+            state.bcvEuroSource = ep.label;
+            renderRateBar();
+            renderDeliveryQuoteCard();
+            renderCart();
+            return;
+          }
+        } catch (_) {
+          // Fallback to next endpoint or stored Firestore rate
+        }
+      }
+      renderRateBar();
+      renderDeliveryQuoteCard();
+      renderCart();
+    }
+
+    function renderRateBar() {
+      if (state.bcvEuroRate > 0) {
+        el.bcvRateLabel.textContent = `Tasa Euro BCV: Bs. ${state.bcvEuroRate.toLocaleString("es-VE", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 4
+        })}`;
+        const updatedTxt = state.bcvEuroUpdated ? `Actualizada: ${state.bcvEuroUpdated}` : "Tasa BCV vigente";
+        el.bcvRateSub.textContent = updatedTxt;
+      } else {
+        el.bcvRateLabel.textContent = "Tasa Euro BCV no disponible";
+        el.bcvRateSub.textContent = "Toca Actualizar para consultar o elige Binance / Pagar luego";
+      }
+    }
+
+    function copyTextWithFeedback(btn, text) {
+      if (!text) return;
+      const done = () => {
+        const orig = btn.textContent;
+        btn.textContent = "✓ Copiado";
+        setTimeout(() => {
+          btn.textContent = orig;
+        }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => {});
+      }
+    }
+
+    function addCredRow(container, label, value, copyValue = value) {
+      if (!value) return;
+      const row = document.createElement("div");
+      row.className = "cred-row";
+      const left = document.createElement("div");
+      const lbl = document.createElement("span");
+      lbl.className = "cred-label";
+      lbl.textContent = label;
+      const val = document.createElement("span");
+      val.className = "cred-value";
+      val.textContent = value;
+      left.append(lbl, val);
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "mini-btn";
+      copyBtn.textContent = "Copiar";
+      copyBtn.addEventListener("click", () => copyTextWithFeedback(copyBtn, copyValue));
+      row.append(left, copyBtn);
+      container.appendChild(row);
+    }
+
+    function buildSelectedAccountSummary() {
+      if (state.paymentMethod === "pago_movil") {
+        const acc = state.paymentMethods.pagosMoviles[state.selectedAccountIndex];
+        return acc ? `${acc.banco} • ${acc.telefono}` : "Pago Móvil";
+      }
+      if (state.paymentMethod === "banco_nacional") {
+        const acc = state.paymentMethods.cuentasNacionales[state.selectedAccountIndex];
+        return acc ? `${acc.banco} • ${acc.numeroCuenta}` : "Banco Nacional";
+      }
+      if (state.paymentMethod === "binance") {
+        const b = state.paymentMethods.binance;
+        if (!b) return "Binance";
+        return b.payId ? `Pay ID ${b.payId}` : (b.email || b.telefono || "Binance");
+      }
+      return "";
+    }
+
+    function renderPaymentSection(totalAmount) {
+      const modeButtons = el.paymentModeGroup.querySelectorAll("button[data-pay-mode]");
+      modeButtons.forEach((btn) => {
+        const active = btn.dataset.payMode === state.paymentMode;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-checked", active ? "true" : "false");
+      });
+
+      el.fabricacionNotice.classList.toggle("hidden", state.paymentMode !== "pago_completo");
+      el.abonoPanel.classList.toggle("hidden", state.paymentMode !== "abono");
+
+      const half = Number((totalAmount * 0.5).toFixed(2));
+      const thirty = Number((totalAmount * 0.3).toFixed(2));
+      el.abonoPreset50.textContent = `50% (${formatMoney(half)})`;
+      el.abonoPreset30.textContent = `30% (${formatMoney(thirty)})`;
+
+      const payUsd = getPayableUsd(totalAmount);
+      if (state.paymentMode === "abono") {
+        const bsHint = formatBs(payUsd);
+        el.abonoBsHint.textContent = payUsd > 0
+          ? (bsHint ? `Equivalente Euro BCV: ${bsHint}` : `Monto en dólares: ${formatMoney(payUsd)}`)
+          : "Ingresa un monto mayor a $0.00 y menor al total";
+      }
+
+      const needsPaymentDetails = state.paymentMode === "pago_completo" || state.paymentMode === "abono";
+      el.paymentDetailsPanel.classList.toggle("hidden", !needsPaymentDetails);
+      if (!needsPaymentDetails) return;
+
+      const tabs = getAvailablePaymentTabs();
+      el.paymentMethodTabs.replaceChildren();
+      el.paymentAccountChips.replaceChildren();
+      el.paymentAccountCard.replaceChildren();
+
+      if (tabs.length === 0) {
+        el.paymentNoMethods.classList.remove("hidden");
+        el.paymentAccountCard.classList.add("hidden");
+        state.paymentMethod = "";
+        return;
+      }
+
+      el.paymentNoMethods.classList.add("hidden");
+      el.paymentAccountCard.classList.remove("hidden");
+
+      if (!tabs.some((t) => t.id === state.paymentMethod)) {
+        state.paymentMethod = tabs[0].id;
+        state.selectedAccountIndex = 0;
+      }
+
+      for (const tab of tabs) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = tab.id === state.paymentMethod ? "pay-tab active" : "pay-tab";
+        btn.textContent = tab.label;
+        btn.addEventListener("click", () => {
+          state.paymentMethod = tab.id;
+          state.selectedAccountIndex = 0;
+          setFormError("");
+          renderPaymentSection(getCartTotalUsd());
+        });
+        el.paymentMethodTabs.appendChild(btn);
+      }
+
+      const amtBox = document.createElement("div");
+      amtBox.className = "amount-highlight";
+      const amtLeft = document.createElement("div");
+      const amtSub = document.createElement("span");
+      amtSub.className = "cred-label";
+      const amtStrong = document.createElement("strong");
+
+      let copyAmountStr = "";
+      if (state.paymentMethod === "binance") {
+        amtSub.textContent = "Monto a enviar en Binance";
+        amtStrong.textContent = `${payUsd.toFixed(2)} USDT`;
+        copyAmountStr = payUsd.toFixed(2);
+      } else {
+        const bsNumeric = calcBsNumeric(payUsd);
+        amtSub.textContent = state.bcvEuroRate > 0
+          ? `Total en Bolívares (Euro BCV: Bs. ${state.bcvEuroRate.toFixed(2)})`
+          : "Total equivalente (tasa BCV pendiente)";
+        amtStrong.textContent = bsNumeric > 0
+          ? `Bs. ${bsNumeric.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          : `${formatMoney(payUsd)} USD`;
+        copyAmountStr = bsNumeric > 0 ? bsNumeric.toFixed(2) : payUsd.toFixed(2);
+      }
+      amtLeft.append(amtSub, amtStrong);
+      const copyAmtBtn = document.createElement("button");
+      copyAmtBtn.type = "button";
+      copyAmtBtn.className = "mini-btn";
+      copyAmtBtn.textContent = "Copiar monto";
+      copyAmtBtn.addEventListener("click", () => copyTextWithFeedback(copyAmtBtn, copyAmountStr));
+      amtBox.append(amtLeft, copyAmtBtn);
+      el.paymentAccountCard.appendChild(amtBox);
+
+      if (state.paymentMethod === "pago_movil") {
+        const list = state.paymentMethods.pagosMoviles;
+        if (state.selectedAccountIndex >= list.length) state.selectedAccountIndex = 0;
+        if (list.length > 1) {
+          list.forEach((acc, idx) => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = idx === state.selectedAccountIndex ? "phone-chip active" : "phone-chip";
+            chip.textContent = acc.banco;
+            chip.addEventListener("click", () => {
+              state.selectedAccountIndex = idx;
+              renderPaymentSection(getCartTotalUsd());
+            });
+            el.paymentAccountChips.appendChild(chip);
+          });
+        }
+        const acc = list[state.selectedAccountIndex];
+        if (acc) {
+          addCredRow(el.paymentAccountCard, "Banco", acc.banco);
+          addCredRow(el.paymentAccountCard, "Titular / Razón Social", acc.titular);
+          addCredRow(el.paymentAccountCard, "CI / RIF", acc.ciRif);
+          addCredRow(el.paymentAccountCard, "Teléfono Pago Móvil", acc.telefono);
+        }
+      } else if (state.paymentMethod === "banco_nacional") {
+        const list = state.paymentMethods.cuentasNacionales;
+        if (state.selectedAccountIndex >= list.length) state.selectedAccountIndex = 0;
+        if (list.length > 1) {
+          list.forEach((acc, idx) => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = idx === state.selectedAccountIndex ? "phone-chip active" : "phone-chip";
+            chip.textContent = acc.banco;
+            chip.addEventListener("click", () => {
+              state.selectedAccountIndex = idx;
+              renderPaymentSection(getCartTotalUsd());
+            });
+            el.paymentAccountChips.appendChild(chip);
+          });
+        }
+        const acc = list[state.selectedAccountIndex];
+        if (acc) {
+          addCredRow(el.paymentAccountCard, "Banco", acc.banco);
+          addCredRow(el.paymentAccountCard, "Titular / Razón Social", acc.titular);
+          addCredRow(el.paymentAccountCard, "CI / RIF", acc.ciRif);
+          addCredRow(el.paymentAccountCard, "Número de cuenta", acc.numeroCuenta);
+        }
+      } else if (state.paymentMethod === "binance") {
+        const b = state.paymentMethods.binance;
+        if (b) {
+          addCredRow(el.paymentAccountCard, "Correo Binance", b.email);
+          addCredRow(el.paymentAccountCard, "Teléfono Binance", b.telefono);
+          addCredRow(el.paymentAccountCard, "Binance Pay ID", b.payId);
+        }
+      }
+    }
+
+    function setPaymentMode(mode) {
+      state.paymentMode = ["pago_completo", "abono", "pagar_luego"].includes(mode)
+        ? mode
+        : "pagar_luego";
+      if (state.paymentMode === "abono" && !state.abonoUsdInput) {
+        const total = getCartTotalUsd();
+        if (total > 0) {
+          const half = Number((total * 0.5).toFixed(2));
+          state.abonoUsdInput = String(half);
+          el.abonoUsdInput.value = state.abonoUsdInput;
+        }
+      }
+      setFormError("");
+      renderPaymentSection(getCartTotalUsd());
+    }
+
+    function setupPaymentSelector() {
+      const buttons = el.paymentModeGroup.querySelectorAll("button[data-pay-mode]");
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setPaymentMode(btn.dataset.payMode);
+        });
+      });
+
+      el.abonoPreset50.addEventListener("click", () => {
+        const val = Number((getCartTotalUsd() * 0.5).toFixed(2));
+        state.abonoUsdInput = val > 0 ? String(val) : "";
+        el.abonoUsdInput.value = state.abonoUsdInput;
+        renderPaymentSection(getCartTotalUsd());
+      });
+
+      el.abonoPreset30.addEventListener("click", () => {
+        const val = Number((getCartTotalUsd() * 0.3).toFixed(2));
+        state.abonoUsdInput = val > 0 ? String(val) : "";
+        el.abonoUsdInput.value = state.abonoUsdInput;
+        renderPaymentSection(getCartTotalUsd());
+      });
+
+      el.abonoUsdInput.addEventListener("input", (e) => {
+        state.abonoUsdInput = e.target.value;
+        setFormError("");
+        renderPaymentSection(getCartTotalUsd());
+      });
+
+      el.refreshBcvBtn.addEventListener("click", () => {
+        fetchLiveBcvEuroRate(true);
+      });
+    }
+
+    function setDeliveryMethod(method) {
+      state.deliveryMethod = ["retiro", "delivery", "envio_nacional"].includes(method)
+        ? method
+        : "retiro";
+      const buttons = el.deliveryGroup.querySelectorAll("button[data-delivery]");
+      buttons.forEach((btn) => {
+        const active = btn.dataset.delivery === state.deliveryMethod;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-checked", active ? "true" : "false");
+      });
+
+      el.deliveryPanel.classList.toggle("hidden", state.deliveryMethod !== "delivery");
+      el.envioPanel.classList.toggle("hidden", state.deliveryMethod !== "envio_nacional");
+
+      if (state.deliveryMethod === "delivery") {
+        el.clientNotes.placeholder = "Punto de referencia adicional, color o talla";
+        ensureDeliveryMapInitialized();
+        renderDeliveryQuoteCard();
+      } else if (state.deliveryMethod === "envio_nacional") {
+        el.clientNotes.placeholder = "Color, talla o indicación adicional";
+      } else {
+        el.clientNotes.placeholder = "Hora aproximada de retiro, color o talla";
+      }
+
+      setFormError("");
+      renderCart();
+    }
+
+    function setupDeliverySelector() {
+      const buttons = el.deliveryGroup.querySelectorAll("button[data-delivery]");
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          setDeliveryMethod(btn.dataset.delivery);
+        });
+      });
+      el.deliveryGpsBtn.addEventListener("click", requestCustomerBrowserGps);
+      el.deliverySearchBtn.addEventListener("click", () => {
+        searchDeliveryAddress(true);
+      });
+      el.deliveryAddressInput.addEventListener("keydown", (evt) => {
+        if (evt.key === "Enter") {
+          evt.preventDefault();
+          searchDeliveryAddress(true);
+        }
+      });
+      el.deliveryAddressInput.addEventListener("input", () => {
+        if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        const val = el.deliveryAddressInput.value.trim();
+        if (val.length < 3) {
+          hideDeliverySearchResults();
+          return;
+        }
+        searchDebounceTimer = setTimeout(() => {
+          searchDeliveryAddress(false);
+        }, 500);
+      });
+      setDeliveryMethod(state.deliveryMethod);
+    }
+
+    function renderSummaryInto(container, selected, total, extra = {}) {
       container.replaceChildren();
       for (const { product, qty } of selected) {
         const row = document.createElement("div");
@@ -1086,12 +2775,103 @@
         row.append(left, right);
         container.appendChild(row);
       }
+
+      const activeDeliveryMethod = extra.deliveryMethod || state.deliveryMethod;
+      const activeEnvioEmpresa = extra.envioEmpresa !== undefined ? extra.envioEmpresa : state.envioEmpresa;
+      const activeDeliveryFee = extra.deliveryCostoUsd !== undefined
+        ? extra.deliveryCostoUsd
+        : getDeliveryFeeUsd();
+
+      if (activeDeliveryMethod === "delivery" && activeDeliveryFee > 0) {
+        const feeRow = document.createElement("div");
+        feeRow.className = "summary-row";
+        const left = document.createElement("span");
+        left.textContent = "Servicio Delivery";
+        const right = document.createElement("strong");
+        right.textContent = formatMoney(activeDeliveryFee);
+        feeRow.append(left, right);
+        container.appendChild(feeRow);
+      }
+
+      if (extra.deliveryMethod) {
+        const deliveryRow = document.createElement("div");
+        deliveryRow.className = "summary-row";
+        const left = document.createElement("span");
+        left.textContent = "Método de entrega";
+        const right = document.createElement("strong");
+        right.textContent = formatDeliveryLabel(extra.deliveryMethod, activeEnvioEmpresa);
+        deliveryRow.append(left, right);
+        container.appendChild(deliveryRow);
+      }
+
+      if (extra.deliveryDireccion) {
+        const addrRow = document.createElement("div");
+        addrRow.className = "summary-row";
+        const left = document.createElement("span");
+        left.textContent = "Dirección Delivery";
+        const right = document.createElement("strong");
+        right.textContent = extra.deliveryDireccion;
+        addrRow.append(left, right);
+        container.appendChild(addrRow);
+      }
+
+      if (extra.envioOficina) {
+        const ofiRow = document.createElement("div");
+        ofiRow.className = "summary-row";
+        const left = document.createElement("span");
+        left.textContent = "Oficina de envío";
+        const right = document.createElement("strong");
+        right.textContent = extra.envioOficina;
+        ofiRow.append(left, right);
+        container.appendChild(ofiRow);
+      }
+
+      if (extra.paymentInfo && extra.paymentInfo.modalidadPago) {
+        const payRow = document.createElement("div");
+        payRow.className = "summary-row";
+        const left = document.createElement("span");
+        left.textContent = "Pago";
+        const right = document.createElement("strong");
+        right.textContent = formatPaymentModeLabel(extra.paymentInfo.modalidadPago);
+        payRow.append(left, right);
+        container.appendChild(payRow);
+
+        if (extra.paymentInfo.metodoPago) {
+          const methodRow = document.createElement("div");
+          methodRow.className = "summary-row";
+          const mLeft = document.createElement("span");
+          mLeft.textContent = "Canal / Referencia";
+          const mRight = document.createElement("strong");
+          const ch = formatPaymentChannelLabel(extra.paymentInfo.metodoPago);
+          mRight.textContent = extra.paymentInfo.referenciaPago
+            ? `${ch} • Ref: ${extra.paymentInfo.referenciaPago}`
+            : ch;
+          methodRow.append(mLeft, mRight);
+          container.appendChild(methodRow);
+        }
+
+        if (extra.paymentInfo.montoPagadoUsd > 0) {
+          const paidRow = document.createElement("div");
+          paidRow.className = "summary-row";
+          const pLeft = document.createElement("span");
+          pLeft.textContent = "Monto reportado";
+          const pRight = document.createElement("strong");
+          const bsPart = extra.paymentInfo.montoPagadoBs > 0
+            ? ` (Bs. ${extra.paymentInfo.montoPagadoBs.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`
+            : "";
+          pRight.textContent = `${formatMoney(extra.paymentInfo.montoPagadoUsd)}${bsPart}`;
+          paidRow.append(pLeft, pRight);
+          container.appendChild(paidRow);
+        }
+      }
+
       const totalRow = document.createElement("div");
       totalRow.className = "summary-total";
       const totalLabel = document.createElement("span");
       totalLabel.textContent = "Total estimado";
       const totalVal = document.createElement("span");
-      totalVal.textContent = formatMoney(total);
+      const bsTotal = formatBs(total);
+      totalVal.textContent = bsTotal ? `${formatMoney(total)} (${bsTotal})` : formatMoney(total);
       totalRow.append(totalLabel, totalVal);
       container.appendChild(totalRow);
     }
@@ -1099,7 +2879,7 @@
     function renderCart() {
       const selected = getSelectedItems();
       const totalPieces = selected.reduce((sum, x) => sum + x.qty, 0);
-      const totalAmount = selected.reduce((sum, x) => sum + x.qty * x.product.precioVenta, 0);
+      const totalAmount = getCartTotalUsd();
 
       if (selected.length === 0) {
         el.checkoutCard.classList.add("hidden");
@@ -1110,8 +2890,12 @@
       el.checkoutCard.classList.remove("hidden");
       el.stickyBar.classList.remove("hidden");
       renderSummaryInto(el.cartSummary, selected, totalAmount);
+      renderPaymentSection(totalAmount);
 
-      el.stickyTotal.textContent = formatMoney(totalAmount);
+      const bsSticky = formatBs(totalAmount);
+      el.stickyTotal.textContent = bsSticky
+        ? `${formatMoney(totalAmount)} • ${bsSticky}`
+        : formatMoney(totalAmount);
       el.stickyCount.textContent =
         totalPieces === 1 ? "1 artículo" : `${totalPieces} artículos`;
       el.submitOrderBtn.textContent = state.submitting
@@ -1188,10 +2972,53 @@
         }
 
         const storeData = storeSnap.data();
-        state.storeName = storeData.nombreTaller || "SuiteAtelier";
+        const rawStoreName = String(storeData.nombreTaller || "").trim();
+        state.storeName = (!rawStoreName || /^taller\s+de\s+corbatines\s+y\s+tirantes$/i.test(rawStoreName))
+          ? "SuiteAtelier"
+          : rawStoreName;
         state.currency = storeData.simboloMoneda || "$";
         document.title = `${state.storeName} — Pedidos`;
         el.storeTitle.textContent = state.storeName;
+
+        const storedRate = Number(storeData.tasaEuroBcv || 0);
+        if (Number.isFinite(storedRate) && storedRate > 0) {
+          state.bcvEuroRate = storedRate;
+          state.bcvEuroUpdated = String(storeData.tasaEuroBcvActualizada || "");
+          state.bcvEuroSource = "taller";
+        }
+
+        const loc = storeData.ubicacionTaller;
+        if (loc && typeof loc === "object") {
+          const lat = Number(loc.lat);
+          const lng = Number(loc.lng);
+          if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+            state.workshopLocation = {
+              lat,
+              lng,
+              direccion: String(loc.direccion || "")
+            };
+          }
+        }
+
+        state.paymentMethods = {
+          cuentasNacionales: Array.isArray(storeData.cuentasNacionales)
+            ? storeData.cuentasNacionales.filter((c) => c && c.banco && c.numeroCuenta)
+            : [],
+          pagosMoviles: Array.isArray(storeData.pagosMoviles)
+            ? storeData.pagosMoviles.filter((p) => p && p.banco && p.telefono)
+            : [],
+          binance: storeData.binance &&
+            typeof storeData.binance === "object" &&
+            (storeData.binance.email || storeData.binance.telefono || storeData.binance.payId)
+            ? {
+                email: String(storeData.binance.email || ""),
+                telefono: String(storeData.binance.telefono || ""),
+                payId: String(storeData.binance.payId || "")
+              }
+            : null
+        };
+        renderRateBar();
+        fetchLiveBcvEuroRate(false);
 
         const catalogQuery = query(
           collection(db, "tiendas", storeId, "catalogo"),
@@ -1244,6 +3071,36 @@
     el.newOrderBtn.addEventListener("click", () => {
       state.cart.clear();
       el.clientNotes.value = "";
+      el.paymentRefInput.value = "";
+      state.abonoUsdInput = "";
+      el.abonoUsdInput.value = "";
+      state.deliveryCostoUsd = 0;
+      state.deliveryDistanciaKm = 0;
+      state.deliveryDireccion = "";
+      state.deliveryLat = null;
+      state.deliveryLng = null;
+      state.deliveryEtaText = "";
+      state.deliveryQuoteReady = false;
+      el.deliveryAddressInput.value = "";
+      el.deliveryManualAddress.value = "";
+      hideDeliverySearchResults();
+      if (customerMarker && deliveryMapInstance) {
+        deliveryMapInstance.removeLayer(customerMarker);
+        customerMarker = null;
+      }
+      clearRouteVisuals();
+      renderDeliveryQuoteCard();
+      setDeliveryRouteError("");
+
+      state.envioEmpresa = "";
+      el.envioNombre.value = "";
+      el.envioApellido.value = "";
+      el.envioCedula.value = "";
+      el.envioTelefono.value = "";
+      el.envioOficina.value = "";
+      setCourier("");
+      setDeliveryMethod("retiro");
+      setPaymentMode("pagar_luego");
       setFormError("");
       el.successView.classList.add("hidden");
       el.storeView.classList.remove("hidden");
@@ -1282,6 +3139,129 @@
       }
       const telefono = formatPhoneWithCountryCode(el.clientPhoneCode.value, telefonoRaw);
 
+      let deliveryCostoUsd = 0;
+      let deliveryDistanciaKm = 0;
+      let deliveryDireccion = "";
+      let deliveryLat = null;
+      let deliveryLng = null;
+
+      if (state.deliveryMethod === "delivery") {
+        const mapsMode = canUseAutoDeliveryMap() && el.deliveryManualWrap.classList.contains("hidden");
+        if (mapsMode) {
+          if (
+            state.deliveryLat === null ||
+            state.deliveryLng === null ||
+            !state.deliveryQuoteReady
+          ) {
+            setFormError("Selecciona tu ubicación en el mapa para calcular la tarifa del Delivery.");
+            el.deliveryAddressInput.focus();
+            return;
+          }
+          deliveryCostoUsd = getDeliveryFeeUsd();
+          deliveryDistanciaKm = Number(Math.max(0, state.deliveryDistanciaKm).toFixed(2));
+          deliveryDireccion = (state.deliveryDireccion || el.deliveryAddressInput.value.trim()).slice(0, 300);
+          deliveryLat = state.deliveryLat;
+          deliveryLng = state.deliveryLng;
+        } else {
+          deliveryDireccion = el.deliveryManualAddress.value.trim().slice(0, 300);
+          if (!deliveryDireccion) {
+            setFormError("Escribe tu dirección exacta para coordinar el Delivery.");
+            el.deliveryManualAddress.focus();
+            return;
+          }
+        }
+      }
+
+      let envioEmpresa = "";
+      let envioNombre = "";
+      let envioApellido = "";
+      let envioCedula = "";
+      let envioTelefono = "";
+      let envioOficina = "";
+
+      if (state.deliveryMethod === "envio_nacional") {
+        if (!["mrw", "tealca", "zoom"].includes(state.envioEmpresa)) {
+          setFormError("Elige la empresa de envío nacional (MRW, Tealca o Zoom).");
+          return;
+        }
+        envioEmpresa = state.envioEmpresa;
+        envioNombre = el.envioNombre.value.trim().slice(0, 100);
+        envioApellido = el.envioApellido.value.trim().slice(0, 100);
+        envioCedula = el.envioCedula.value.trim().slice(0, 40);
+        envioTelefono = el.envioTelefono.value.trim().slice(0, 40);
+        envioOficina = el.envioOficina.value.trim().slice(0, 300);
+
+        if (!envioNombre) {
+          setFormError("Escribe el nombre del destinatario para el envío nacional.");
+          el.envioNombre.focus();
+          return;
+        }
+        if (!envioApellido) {
+          setFormError("Escribe el apellido del destinatario para el envío nacional.");
+          el.envioApellido.focus();
+          return;
+        }
+        if (!envioCedula) {
+          setFormError("Escribe la cédula del destinatario para el envío nacional.");
+          el.envioCedula.focus();
+          return;
+        }
+        if (!envioTelefono) {
+          setFormError("Escribe el teléfono de contacto para el envío nacional.");
+          el.envioTelefono.focus();
+          return;
+        }
+        if (!envioOficina) {
+          setFormError(`Indica la dirección de la oficina ${formatCourierLabel(envioEmpresa)} donde deseas recibir el paquete.`);
+          el.envioOficina.focus();
+          return;
+        }
+      }
+
+      const totalEstimado = getCartTotalUsd();
+
+      let modalidadPago = state.paymentMode;
+      let metodoPago = "";
+      let cuentaPagoDestino = "";
+      let montoPagadoUsd = 0;
+      let montoPagadoBs = 0;
+      let referenciaPago = "";
+      const tasaEuroBcvUsada = Number.isFinite(state.bcvEuroRate) && state.bcvEuroRate > 0
+        ? Number(state.bcvEuroRate.toFixed(4))
+        : 0;
+
+      if (modalidadPago === "pago_completo" || modalidadPago === "abono") {
+        const tabs = getAvailablePaymentTabs();
+        if (tabs.length === 0 || !state.paymentMethod) {
+          setFormError("No hay métodos de pago activos disponibles. Elige «Pagar luego».");
+          return;
+        }
+        metodoPago = state.paymentMethod;
+        cuentaPagoDestino = buildSelectedAccountSummary().slice(0, 160);
+
+        if (modalidadPago === "pago_completo") {
+          montoPagadoUsd = totalEstimado;
+        } else {
+          montoPagadoUsd = getPayableUsd(totalEstimado);
+          if (!(montoPagadoUsd > 0 && montoPagadoUsd < totalEstimado)) {
+            setFormError("El abono debe ser mayor a $0.00 y menor al total (para el 100% usa «Pagar ahora»).");
+            el.abonoUsdInput.focus();
+            return;
+          }
+        }
+
+        if (metodoPago === "pago_movil" || metodoPago === "banco_nacional") {
+          montoPagadoBs = calcBsNumeric(montoPagadoUsd);
+        }
+
+        referenciaPago = el.paymentRefInput.value.trim().slice(0, 120);
+        if (!referenciaPago) {
+          setFormError("Ingresa el número de referencia o comprobante de tu pago.");
+          el.paymentRefInput.focus();
+          return;
+        }
+      }
+
       setFormError("");
       state.submitting = true;
       renderCart();
@@ -1296,27 +3276,61 @@
           precioUnitario: product.precioVenta,
         }));
 
-        const totalEstimado = selected.reduce(
-          (sum, x) => sum + x.qty * x.product.precioVenta,
-          0
-        );
-
         const orderId = generateOrderId();
-        await setDoc(doc(db, "tiendas", state.storeId, "pedidos_web", orderId), {
+        const orderPayload = {
           storeId: state.storeId,
           clienteUid: "public_web",
           clienteNombre: nombre.slice(0, 150),
           clienteTelefono: telefono.slice(0, 40),
+          metodoEntrega: state.deliveryMethod,
+          deliveryCostoUsd,
+          deliveryDistanciaKm,
+          deliveryDireccion,
+          envioEmpresa,
+          envioNombre,
+          envioApellido,
+          envioCedula,
+          envioTelefono,
+          envioOficina,
+          modalidadPago,
+          metodoPago,
+          cuentaPagoDestino,
+          montoPagadoUsd,
+          montoPagadoBs,
+          tasaEuroBcvUsada,
+          referenciaPago,
           notas: notas.slice(0, 500),
           items: itemsPayload,
-          totalEstimado: Number(totalEstimado.toFixed(2)),
+          totalEstimado,
           estado: "pendiente",
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (deliveryLat !== null && deliveryLng !== null) {
+          orderPayload.deliveryLat = deliveryLat;
+          orderPayload.deliveryLng = deliveryLng;
+        }
+
+        await setDoc(doc(db, "tiendas", state.storeId, "pedidos_web", orderId), orderPayload);
 
         el.successTitle.textContent = `¡Gracias, ${nombre}!`;
-        renderSummaryInto(el.successSummary, selected, totalEstimado);
+        el.successSubtitle.textContent = modalidadPago === "pago_completo"
+          ? "⚡ Confirmamos el pago completo: tu pedido empieza a fabricarse desde este mismo momento."
+          : "El taller ya lo recibió en su lista de pedidos pendientes.";
+        renderSummaryInto(el.successSummary, selected, totalEstimado, {
+          deliveryMethod: state.deliveryMethod,
+          deliveryCostoUsd,
+          deliveryDireccion,
+          envioEmpresa,
+          envioOficina,
+          paymentInfo: {
+            modalidadPago,
+            metodoPago,
+            montoPagadoUsd,
+            montoPagadoBs,
+            referenciaPago
+          }
+        });
         el.storeView.classList.add("hidden");
         el.stickyBar.classList.add("hidden");
         el.successView.classList.remove("hidden");
@@ -1325,7 +3339,7 @@
         console.error(err);
         const code = err && err.code ? String(err.code) : "";
         if (code === "permission-denied") {
-          setFormError("Este catálogo pausó los pedidos en este momento o no está disponible.");
+          setFormError("Este catálogo pausó los pedidos en este momento o revisa los datos del pedido.");
         } else {
           setFormError("No se pudo enviar el pedido. Revisa tu conexión e intenta de nuevo.");
         }
@@ -1336,6 +3350,9 @@
     });
 
     setupPhoneCountrySelector();
+    setupCourierSelector();
+    setupDeliverySelector();
+    setupPaymentSelector();
     init();
   </script>
 </body>

@@ -12,8 +12,17 @@ import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.data.remote.CloudBackupRepository
 import com.example.data.remote.WebStoreRepository
+import com.example.data.repository.BinanceConfig
+import com.example.data.repository.CuentaNacionalConfig
+import com.example.data.repository.MetodosCobroConfig
+import com.example.data.repository.PagoMovilConfig
 import com.example.data.repository.TallerConfig
 import com.example.data.repository.TallerRepository
+import com.example.data.repository.defaultMetodosCobroConfig
+import com.example.notifications.WebOrderNotificationHelper
+import com.example.notifications.WebOrdersSyncScheduler
+import com.example.util.BcvEuroRateService
+import com.example.util.WorkshopLocationHelper
 import com.example.util.copiarImagenProducto
 import com.example.util.eliminarArchivoImagenSiExiste
 import com.example.util.formatearNumero
@@ -57,12 +66,21 @@ private data class LocalUiControlState(
     val pedidoWhatsAppTarget: PedidoEntity? = null,
     val respaldoPendienteConfirmar: TallerBackupPayload? = null,
     val esRespaldoPendienteDeNube: Boolean = false,
-    val ocupadoRespaldo: Boolean = false
+    val ocupadoRespaldo: Boolean = false,
+    val consultandoTasaBcv: Boolean = false,
+    val obteniendoUbicacionTaller: Boolean = false
 )
 
 data class TallerUiState(
     val nombreTaller: String = "SuiteAtelier",
     val simboloMoneda: String = "$",
+    val latitudTaller: Double? = null,
+    val longitudTaller: Double? = null,
+    val direccionTaller: String = "",
+    val tieneUbicacionTaller: Boolean = false,
+    val obteniendoUbicacionTaller: Boolean = false,
+    val metodosCobro: MetodosCobroConfig = defaultMetodosCobroConfig(),
+    val consultandoTasaBcv: Boolean = false,
     val materiales: List<MaterialEntity> = emptyList(),
     val productos: List<ProductoEntity> = emptyList(),
     val recetas: List<RecetaItemEntity> = emptyList(),
@@ -112,9 +130,10 @@ class TallerViewModel(
         repository.config,
         repository.materiales,
         repository.productos,
-        repository.recetas
-    ) { config, materiales, productos, recetas ->
-        DataSlice1(config, materiales, productos, recetas)
+        repository.recetas,
+        repository.metodosCobro
+    ) { config, materiales, productos, recetas, metodosCobro ->
+        DataSlice1(config, materiales, productos, recetas, metodosCobro)
     }
 
     private val dataFlow2 = combine(
@@ -132,7 +151,8 @@ class TallerViewModel(
             productos = d1.productos,
             recetas = d1.recetas,
             pedidos = d2.pedidosPendientes + d2.ventasConcretadas,
-            items = d2.todosLosItems
+            items = d2.todosLosItems,
+            metodosCobro = d1.metodosCobro
         )
     }
 
@@ -165,7 +185,8 @@ class TallerViewModel(
     private val catalogFingerprintFlow = dataFlow1.map { d1 ->
         WebStoreCoordinator.fingerprintDeCatalogo(
             config = d1.config,
-            productos = d1.productos
+            productos = d1.productos,
+            metodosCobro = d1.metodosCobro
         )
     }
 
@@ -188,6 +209,17 @@ class TallerViewModel(
                 catalogFingerprintFlow = catalogFingerprintFlow,
                 onStatusMessage = { msg, esError ->
                     controlState.update { it.copy(mensajeEstado = msg, esErrorMensaje = esError) }
+                },
+                onNewWebOrderImported = { order, pedido ->
+                    WebOrderNotificationHelper.notificarNuevoPedidoWeb(
+                        context = appContext,
+                        pedido = pedido,
+                        order = order,
+                        moneda = repository.config.value.simboloMoneda
+                    )
+                },
+                onSyncBackgroundJob = { enabled ->
+                    WebOrdersSyncScheduler.syncSchedule(appContext, enabled)
                 }
             )
         } else {
@@ -207,6 +239,13 @@ class TallerViewModel(
         TallerUiState(
             nombreTaller = d1.config.nombreTaller,
             simboloMoneda = d1.config.simboloMoneda,
+            latitudTaller = d1.config.latitudTaller,
+            longitudTaller = d1.config.longitudTaller,
+            direccionTaller = d1.config.direccionTaller,
+            tieneUbicacionTaller = d1.config.tieneUbicacionTaller,
+            obteniendoUbicacionTaller = ctrl.obteniendoUbicacionTaller,
+            metodosCobro = d1.metodosCobro,
+            consultandoTasaBcv = ctrl.consultandoTasaBcv,
             materiales = d1.materiales,
             productos = d1.productos,
             recetas = d1.recetas,
@@ -234,6 +273,13 @@ class TallerViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = TallerUiState(
+            nombreTaller = repository.config.value.nombreTaller,
+            simboloMoneda = repository.config.value.simboloMoneda,
+            latitudTaller = repository.config.value.latitudTaller,
+            longitudTaller = repository.config.value.longitudTaller,
+            direccionTaller = repository.config.value.direccionTaller,
+            tieneUbicacionTaller = repository.config.value.tieneUbicacionTaller,
+            metodosCobro = repository.metodosCobro.value,
             mensajeEstado = if (esModoInvitado) {
                 "Modo invitado. Todo se guarda en este teléfono."
             } else {
@@ -264,6 +310,7 @@ class TallerViewModel(
             }
         }
         webStoreCoordinator?.iniciar()
+        consultarTasaEuroBcv(silencioso = true)
     }
 
     fun toggleRespaldoAutomatico(activo: Boolean) {
@@ -311,6 +358,7 @@ class TallerViewModel(
     }
 
     fun prepararCierreSesion() {
+        WebOrdersSyncScheduler.syncSchedule(appContext, false)
         webStoreCoordinator?.detener()
         cloudCoordinator?.detener()
     }
@@ -336,6 +384,15 @@ class TallerViewModel(
 
     fun seleccionarSubVistaPedidos(subVista: PedidosSubVista) {
         controlState.update { it.copy(pedidosSubVista = subVista) }
+    }
+
+    fun abrirPedidosPendientesDesdeNotificacion() {
+        controlState.update {
+            it.copy(
+                vistaActual = TallerDestination.PEDIDOS,
+                pedidosSubVista = PedidosSubVista.PENDIENTES
+            )
+        }
     }
 
     fun agregarMaterial(
@@ -742,6 +799,202 @@ class TallerViewModel(
         }
     }
 
+    fun capturarUbicacionActualTaller() {
+        if (controlState.value.obteniendoUbicacionTaller) return
+        viewModelScope.launch {
+            controlState.update { it.copy(obteniendoUbicacionTaller = true) }
+            val res = WorkshopLocationHelper.obtenerUbicacionActual(appContext)
+            res.onSuccess { coords ->
+                val direccionResuelta = WorkshopLocationHelper.resolverDireccionDesdeCoordenadas(
+                    appContext,
+                    coords.latitud,
+                    coords.longitud
+                ).ifBlank { repository.config.value.direccionTaller }
+                repository.guardarUbicacionTaller(
+                    latitud = coords.latitud,
+                    longitud = coords.longitud,
+                    direccion = direccionResuelta
+                )
+                controlState.update {
+                    it.copy(
+                        obteniendoUbicacionTaller = false,
+                        mensajeEstado = "Ubicación GPS del taller guardada para calcular Delivery.",
+                        esErrorMensaje = false
+                    )
+                }
+            }.onFailure { err ->
+                controlState.update {
+                    it.copy(
+                        obteniendoUbicacionTaller = false,
+                        mensajeEstado = err.message ?: "No se pudo obtener la ubicación GPS actual.",
+                        esErrorMensaje = true
+                    )
+                }
+            }
+        }
+    }
+
+    fun guardarUbicacionTallerManual(direccionTexto: String, coordenadasOEnlace: String) {
+        if (controlState.value.obteniendoUbicacionTaller) return
+        val dir = direccionTexto.trim().take(240)
+        val raw = coordenadasOEnlace.trim()
+
+        if (dir.isEmpty() && raw.isEmpty()) {
+            repository.guardarUbicacionTaller(null, null, "")
+            controlState.update {
+                it.copy(
+                    mensajeEstado = "Se eliminó la ubicación del taller.",
+                    esErrorMensaje = false
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            controlState.update { it.copy(obteniendoUbicacionTaller = true) }
+            val parsedDirect = WorkshopLocationHelper.parsearCoordenadas(raw)
+                ?: if (raw.isEmpty()) WorkshopLocationHelper.parsearCoordenadas(dir) else null
+
+            val resolvedCoords = when {
+                parsedDirect != null -> parsedDirect
+                raw.isNotEmpty() -> WorkshopLocationHelper.geocodificarDireccion(appContext, raw)
+                else -> WorkshopLocationHelper.geocodificarDireccion(appContext, dir)
+            }
+
+            if (resolvedCoords != null) {
+                val direccionFinal = dir.ifEmpty {
+                    WorkshopLocationHelper.resolverDireccionDesdeCoordenadas(
+                        appContext,
+                        resolvedCoords.latitud,
+                        resolvedCoords.longitud
+                    )
+                }
+                repository.guardarUbicacionTaller(
+                    latitud = resolvedCoords.latitud,
+                    longitud = resolvedCoords.longitud,
+                    direccion = direccionFinal
+                )
+                controlState.update {
+                    it.copy(
+                        obteniendoUbicacionTaller = false,
+                        mensajeEstado = "Ubicación del taller guardada para calcular Delivery.",
+                        esErrorMensaje = false
+                    )
+                }
+            } else {
+                controlState.update {
+                    it.copy(
+                        obteniendoUbicacionTaller = false,
+                        mensajeEstado = if (raw.isNotEmpty()) {
+                            "No pudimos leer esas coordenadas. Pega el enlace largo de Google Maps (con @lat,lng) o escribe 'latitud, longitud'."
+                        } else {
+                            "No encontramos coordenadas para esa dirección. Usa el botón GPS o pega el enlace de Google Maps."
+                        },
+                        esErrorMensaje = true
+                    )
+                }
+            }
+        }
+    }
+
+    fun consultarTasaEuroBcv(silencioso: Boolean = false) {
+        if (controlState.value.consultandoTasaBcv) return
+        viewModelScope.launch {
+            controlState.update { it.copy(consultandoTasaBcv = true) }
+            val res = BcvEuroRateService.obtenerTasaEuroBcv()
+            res.onSuccess { quote ->
+                repository.actualizarTasaEuroBcvApi(quote.tasa, quote.fechaActualizacion)
+                controlState.update {
+                    it.copy(
+                        consultandoTasaBcv = false,
+                        mensajeEstado = if (silencioso) {
+                            it.mensajeEstado
+                        } else {
+                            "Tasa Euro BCV actualizada: ${formatearNumero(quote.tasa)} Bs."
+                        },
+                        esErrorMensaje = if (silencioso) it.esErrorMensaje else false
+                    )
+                }
+            }.onFailure {
+                controlState.update {
+                    it.copy(
+                        consultandoTasaBcv = false,
+                        mensajeEstado = if (silencioso) {
+                            it.mensajeEstado
+                        } else {
+                            "No se pudo consultar la tasa del Euro BCV. Verifica tu conexión o ingrésala manualmente."
+                        },
+                        esErrorMensaje = if (silencioso) it.esErrorMensaje else true
+                    )
+                }
+            }
+        }
+    }
+
+    fun guardarTasaEuroBcvManual(tasa: Double) {
+        repository.guardarTasaEuroBcvManual(tasa)
+        controlState.update {
+            it.copy(
+                mensajeEstado = if (tasa > 0.0) {
+                    "Tasa manual guardada: ${formatearNumero(tasa)} Bs."
+                } else {
+                    "Se activó el uso automático de la tasa Euro BCV."
+                },
+                esErrorMensaje = false
+            )
+        }
+    }
+
+    fun guardarCuentaNacional(cuenta: CuentaNacionalConfig) {
+        repository.guardarCuentaNacional(cuenta)
+        controlState.update {
+            it.copy(
+                mensajeEstado = "Cuenta nacional (${cuenta.banco}) guardada.",
+                esErrorMensaje = false
+            )
+        }
+    }
+
+    fun eliminarCuentaNacional(id: String) {
+        repository.eliminarCuentaNacional(id)
+        controlState.update {
+            it.copy(
+                mensajeEstado = "Cuenta nacional eliminada.",
+                esErrorMensaje = false
+            )
+        }
+    }
+
+    fun guardarPagoMovil(cuenta: PagoMovilConfig) {
+        repository.guardarPagoMovil(cuenta)
+        controlState.update {
+            it.copy(
+                mensajeEstado = "Pago móvil (${cuenta.banco}) guardado.",
+                esErrorMensaje = false
+            )
+        }
+    }
+
+    fun eliminarPagoMovil(id: String) {
+        repository.eliminarPagoMovil(id)
+        controlState.update {
+            it.copy(
+                mensajeEstado = "Pago móvil eliminado.",
+                esErrorMensaje = false
+            )
+        }
+    }
+
+    fun guardarBinance(binance: BinanceConfig) {
+        repository.guardarBinance(binance)
+        controlState.update {
+            it.copy(
+                mensajeEstado = "Configuración de Binance guardada.",
+                esErrorMensaje = false
+            )
+        }
+    }
+
     fun sugerirNombreArchivoRespaldo(): String {
         return repository.sugerirNombreArchivoRespaldo()
     }
@@ -875,7 +1128,8 @@ class TallerViewModel(
         val config: TallerConfig,
         val materiales: List<MaterialEntity>,
         val productos: List<ProductoEntity>,
-        val recetas: List<RecetaItemEntity>
+        val recetas: List<RecetaItemEntity>,
+        val metodosCobro: MetodosCobroConfig
     )
 
     private data class DataSlice2(

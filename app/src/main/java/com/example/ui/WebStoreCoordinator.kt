@@ -1,13 +1,17 @@
 package com.example.ui
 
 import android.net.Uri
+import com.example.data.local.PedidoEntity
 import com.example.data.local.ProductoEntity
 import com.example.data.local.WebOrderLineInput
 import com.example.data.remote.IncomingWebOrder
 import com.example.data.remote.WebStoreRepository
+import com.example.data.repository.MetodosCobroConfig
 import com.example.data.repository.TallerConfig
 import com.example.data.repository.TallerRepository
+import com.example.notifications.WebOrderImportLock
 import com.example.util.UrlShortener
+import com.example.util.formatearNumero
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -51,7 +55,9 @@ class WebStoreCoordinator(
     private val currentUserId: String,
     defaultWebBaseUrl: String,
     private val catalogFingerprintFlow: Flow<Int>,
-    private val onStatusMessage: (String, Boolean) -> Unit
+    private val onStatusMessage: (String, Boolean) -> Unit,
+    private val onNewWebOrderImported: (IncomingWebOrder, PedidoEntity) -> Unit = { _, _ -> },
+    private val onSyncBackgroundJob: (Boolean) -> Unit = {}
 ) {
     private val initialBaseUrl = repository.obtenerDominioWebBase(defaultWebBaseUrl)
     private val initialStoreUrl = construirUrlTienda(initialBaseUrl, currentUserId)
@@ -66,7 +72,6 @@ class WebStoreCoordinator(
     val state: StateFlow<WebStoreUiState> = _state.asStateFlow()
 
     private val publishMutex = Mutex()
-    private val importMutex = Mutex()
 
     private var metaObserverJob: Job? = null
     private var ordersObserverJob: Job? = null
@@ -80,6 +85,7 @@ class WebStoreCoordinator(
 
     fun iniciar() {
         isStopping = false
+        onSyncBackgroundJob(_state.value.catalogoActivo)
         iniciarObservadorMeta()
         iniciarObservadorPedidosWeb()
         iniciarAutoPublicacion()
@@ -102,6 +108,7 @@ class WebStoreCoordinator(
     fun toggleCatalogoWeb(activo: Boolean) {
         val previo = _state.value.catalogoActivo
         repository.guardarCatalogoWebActivo(activo)
+        onSyncBackgroundJob(activo)
         _state.update { it.copy(catalogoActivo = activo, errorWeb = null) }
         activePublishJob = scope.launch {
             ejecutarPublicacion(
@@ -251,6 +258,7 @@ class WebStoreCoordinator(
                     val sincronizandoAhora = publishMutex.isLocked
                     if (!sincronizandoAhora) {
                         repository.guardarCatalogoWebActivo(meta.activa)
+                        onSyncBackgroundJob(meta.activa)
                     }
                     _state.update { current ->
                         current.copy(
@@ -340,8 +348,9 @@ class WebStoreCoordinator(
         publishMutex.withLock {
             if (isStopping || Firebase.auth.currentUser?.uid != currentUserId) return
             val config = repository.config.value
+            val metodosCobro = repository.metodosCobro.value
             val productos = repository.obtenerProductosAhora()
-            val fpActual = fingerprintObjetivo ?: fingerprintDeCatalogo(config, productos)
+            val fpActual = fingerprintObjetivo ?: fingerprintDeCatalogo(config, productos, metodosCobro)
             if (!esManual && fpActual == ultimoFingerprintPublicado && ultimoEstadoPublicado == activa) {
                 return
             }
@@ -350,6 +359,7 @@ class WebStoreCoordinator(
             val res = webStoreRepository.publishStoreCatalog(
                 expectedUid = currentUserId,
                 config = config,
+                metodosCobro = metodosCobro,
                 productos = productos,
                 activa = activa
             )
@@ -395,7 +405,7 @@ class WebStoreCoordinator(
 
     private suspend fun procesarPedidosEntrantes(orders: List<IncomingWebOrder>): Int {
         var nuevosImportados = 0
-        importMutex.withLock {
+        WebOrderImportLock.mutex.withLock {
             if (isStopping || Firebase.auth.currentUser?.uid != currentUserId) return 0
             val yaImportados = repository.obtenerPedidosWebImportadosIds().toMutableSet()
 
@@ -419,7 +429,24 @@ class WebStoreCoordinator(
                     clienteNombre = order.clienteNombre,
                     clienteTelefono = order.clienteTelefono,
                     notasCliente = order.notas,
-                    itemsWeb = lineas
+                    itemsWeb = lineas,
+                    metodoEntrega = order.metodoEntrega,
+                    modalidadPago = order.modalidadPago,
+                    metodoPago = order.metodoPago,
+                    cuentaPagoDestino = order.cuentaPagoDestino,
+                    montoPagadoUsd = order.montoPagadoUsd,
+                    montoPagadoBs = order.montoPagadoBs,
+                    tasaEuroBcvUsada = order.tasaEuroBcvUsada,
+                    referenciaPago = order.referenciaPago,
+                    deliveryCostoUsd = order.deliveryCostoUsd,
+                    deliveryDistanciaKm = order.deliveryDistanciaKm,
+                    deliveryDireccion = order.deliveryDireccion,
+                    envioEmpresa = order.envioEmpresa,
+                    envioNombre = order.envioNombre,
+                    envioApellido = order.envioApellido,
+                    envioCedula = order.envioCedula,
+                    envioTelefono = order.envioTelefono,
+                    envioOficina = order.envioOficina
                 )
                 creado.onSuccess { pedido ->
                     repository.marcarPedidoWebImportadoLocal(order.id)
@@ -428,8 +455,31 @@ class WebStoreCoordinator(
                     _state.update {
                         it.copy(pedidosImportadosSesion = it.pedidosImportadosSesion + 1)
                     }
+                    onNewWebOrderImported(order, pedido)
+                    val etiquetaEmpresa = when (order.envioEmpresa.trim().lowercase()) {
+                        "mrw" -> "MRW"
+                        "tealca" -> "Tealca"
+                        "zoom" -> "Zoom"
+                        else -> ""
+                    }
+                    val etiquetaEntrega = when (order.metodoEntrega) {
+                        "delivery" -> " • 🚚 Con Delivery"
+                        "retiro" -> " • 🏪 Retiro en persona"
+                        "envio_nacional" -> if (etiquetaEmpresa.isNotEmpty()) {
+                            " • 📦 Envío $etiquetaEmpresa"
+                        } else {
+                            " • 📦 Envío nacional"
+                        }
+                        else -> ""
+                    }
+                    val moneda = repository.config.value.simboloMoneda
+                    val etiquetaPago = when {
+                        pedido.pagoRecibido -> " • ✅ Pagado (⚡ Fabricación inmediata)"
+                        pedido.montoAbonado > 0.0 -> " • 🟡 Abonado ($moneda${formatearNumero(pedido.montoAbonado)})"
+                        else -> " • 🔴 Sin pago"
+                    }
                     onStatusMessage(
-                        "¡Nuevo pedido web #${pedido.numeroPedido} de ${pedido.clienteNombre}! Ya está en Pedidos pendientes.",
+                        "¡Nuevo pedido web #${pedido.numeroPedido} de ${pedido.clienteNombre}$etiquetaEntrega$etiquetaPago! Ya está en Pedidos pendientes.",
                         false
                     )
                     webStoreRepository.markWebOrderImported(currentUserId, order.id)
@@ -480,7 +530,8 @@ class WebStoreCoordinator(
 
         fun fingerprintDeCatalogo(
             config: TallerConfig,
-            productos: List<ProductoEntity>
+            productos: List<ProductoEntity>,
+            metodosCobro: MetodosCobroConfig = MetodosCobroConfig()
         ): Int {
             var hash = config.hashCode()
             val resumen = productos
@@ -488,6 +539,11 @@ class WebStoreCoordinator(
                 .sortedBy { it.id }
                 .map { listOf(it.id, it.nombre, it.genero, it.precioVenta, it.imagenPath) }
             hash = 31 * hash + resumen.hashCode()
+            hash = 31 * hash + metodosCobro.cuentasNacionalesActivas.hashCode()
+            hash = 31 * hash + metodosCobro.pagosMovilesActivos.hashCode()
+            hash = 31 * hash + if (metodosCobro.binanceActivoYValido) metodosCobro.binance.hashCode() else 0
+            hash = 31 * hash + metodosCobro.tasaEuroBcvEfectiva.hashCode()
+            hash = 31 * hash + metodosCobro.tasaEuroBcvActualizada.hashCode()
             return hash
         }
     }

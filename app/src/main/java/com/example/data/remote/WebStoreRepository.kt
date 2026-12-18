@@ -2,6 +2,7 @@ package com.example.data.remote
 
 import androidx.annotation.Keep
 import com.example.data.local.ProductoEntity
+import com.example.data.repository.MetodosCobroConfig
 import com.example.data.repository.TallerConfig
 import com.example.util.codificarMiniaturaWebBase64
 import com.google.firebase.Firebase
@@ -34,6 +35,7 @@ data class WebStoreMeta(
     val simboloMoneda: String = "$",
     val activa: Boolean = false,
     val productosCount: Long = 0L,
+    val tasaEuroBcv: Double = 0.0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -51,11 +53,30 @@ data class IncomingWebOrder(
     val clienteUid: String,
     val clienteNombre: String,
     val clienteTelefono: String,
+    val metodoEntrega: String,
     val notas: String,
     val items: List<WebOrderItemDto>,
     val totalEstimado: Double,
     val estado: String,
-    val createdAtMillis: Long
+    val createdAtMillis: Long,
+    val modalidadPago: String = "",
+    val metodoPago: String = "",
+    val cuentaPagoDestino: String = "",
+    val montoPagadoUsd: Double = 0.0,
+    val montoPagadoBs: Double = 0.0,
+    val tasaEuroBcvUsada: Double = 0.0,
+    val referenciaPago: String = "",
+    val deliveryCostoUsd: Double = 0.0,
+    val deliveryDistanciaKm: Double = 0.0,
+    val deliveryDireccion: String = "",
+    val deliveryLat: Double? = null,
+    val deliveryLng: Double? = null,
+    val envioEmpresa: String = "",
+    val envioNombre: String = "",
+    val envioApellido: String = "",
+    val envioCedula: String = "",
+    val envioTelefono: String = "",
+    val envioOficina: String = ""
 )
 
 private sealed interface WebBatchOp {
@@ -162,6 +183,7 @@ class WebStoreRepository(
     suspend fun publishStoreCatalog(
         expectedUid: String,
         config: TallerConfig,
+        metodosCobro: MetodosCobroConfig = MetodosCobroConfig(),
         productos: List<ProductoEntity>,
         activa: Boolean
     ): Result<Unit> {
@@ -215,13 +237,65 @@ class WebStoreRepository(
             }
 
             // Write header document last so updatedAt/activa mark a completed catalog sync.
-            val headerMutableFields = mapOf<String, Any>(
-                "nombreTaller" to sanitizeRequired(config.nombreTaller, DEFAULT_TALLER_NAME, 150),
+            val nombrePublico = if (config.nombreTaller.trim().equals(LEGACY_TALLER_NAME, ignoreCase = true)) {
+                DEFAULT_TALLER_NAME
+            } else {
+                config.nombreTaller
+            }
+            val cuentasNacionalesPayload = metodosCobro.cuentasNacionalesActivas
+                .take(20)
+                .map { c ->
+                    mapOf(
+                        "banco" to sanitizeRequired(c.banco, "Banco", 80),
+                        "titular" to sanitizeOptional(c.titular, 120),
+                        "ciRif" to sanitizeOptional(c.ciRif, 40),
+                        "numeroCuenta" to sanitizeRequired(c.numeroCuenta, "0000", 40)
+                    )
+                }
+            val pagosMovilesPayload = metodosCobro.pagosMovilesActivos
+                .take(20)
+                .map { p ->
+                    mapOf(
+                        "banco" to sanitizeRequired(p.banco, "Banco", 80),
+                        "titular" to sanitizeOptional(p.titular, 120),
+                        "ciRif" to sanitizeOptional(p.ciRif, 40),
+                        "telefono" to sanitizeRequired(p.telefono, "0400", 30)
+                    )
+                }
+
+            val headerMutableFields = mutableMapOf<String, Any>(
+                "nombreTaller" to sanitizeRequired(nombrePublico, DEFAULT_TALLER_NAME, 150),
                 "simboloMoneda" to sanitizeRequired(config.simboloMoneda, DEFAULT_CURRENCY, 10),
                 "activa" to activa,
                 "productosCount" to validProductos.size.toLong(),
+                "tasaEuroBcv" to sanitizeNonNegDouble(metodosCobro.tasaEuroBcvEfectiva),
+                "tasaEuroBcvActualizada" to sanitizeOptional(metodosCobro.tasaEuroBcvActualizada, 80),
+                "cuentasNacionales" to cuentasNacionalesPayload,
+                "pagosMoviles" to pagosMovilesPayload,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (metodosCobro.binanceActivoYValido) {
+                headerMutableFields["binance"] = mapOf(
+                    "email" to sanitizeOptional(metodosCobro.binance.email, 120),
+                    "telefono" to sanitizeOptional(metodosCobro.binance.telefono, 40),
+                    "payId" to sanitizeOptional(metodosCobro.binance.payId, 80)
+                )
+            } else if (storeExists) {
+                headerMutableFields["binance"] = FieldValue.delete()
+            }
+            if (config.tieneUbicacionTaller &&
+                config.latitudTaller != null &&
+                config.longitudTaller != null
+            ) {
+                headerMutableFields["ubicacionTaller"] = mapOf(
+                    "lat" to config.latitudTaller,
+                    "lng" to config.longitudTaller,
+                    "direccion" to sanitizeOptional(config.direccionTaller, 240)
+                )
+            } else if (storeExists) {
+                headerMutableFields["ubicacionTaller"] = FieldValue.delete()
+            }
+
             if (storeExists) {
                 ops += WebBatchOp.Update(storeRef, headerMutableFields)
             } else {
@@ -321,12 +395,37 @@ class WebStoreRepository(
             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
         )?.toDate()?.time ?: System.currentTimeMillis()
 
+        val metodoRaw = doc.getString("metodoEntrega").orEmpty().trim().lowercase()
+        val metodoEntrega = when (metodoRaw) {
+            "delivery", "retiro", "envio_nacional" -> metodoRaw
+            else -> ""
+        }
+
+        val modalidadRaw = doc.getString("modalidadPago").orEmpty().trim().lowercase()
+        val modalidadPago = when (modalidadRaw) {
+            "pago_completo", "abono", "pagar_luego" -> modalidadRaw
+            else -> ""
+        }
+
+        val metodoPagoRaw = doc.getString("metodoPago").orEmpty().trim().lowercase()
+        val metodoPago = when (metodoPagoRaw) {
+            "pago_movil", "banco_nacional", "binance" -> metodoPagoRaw
+            else -> ""
+        }
+
+        val envioEmpresaRaw = doc.getString("envioEmpresa").orEmpty().trim().lowercase()
+        val envioEmpresa = when (envioEmpresaRaw) {
+            "mrw", "tealca", "zoom" -> envioEmpresaRaw
+            else -> ""
+        }
+
         return IncomingWebOrder(
             id = doc.id,
             storeId = doc.getString("storeId").orEmpty(),
             clienteUid = doc.getString("clienteUid").orEmpty(),
             clienteNombre = doc.getString("clienteNombre").orEmpty().trim().take(150),
             clienteTelefono = doc.getString("clienteTelefono").orEmpty().trim().take(40),
+            metodoEntrega = metodoEntrega,
             notas = doc.getString("notas").orEmpty().trim().take(500),
             items = parsedItems,
             totalEstimado = (doc.get("totalEstimado") as? Number)?.toDouble()
@@ -334,7 +433,40 @@ class WebStoreRepository(
                 ?.coerceAtLeast(0.0)
                 ?: 0.0,
             estado = estado,
-            createdAtMillis = createdAtMillis
+            createdAtMillis = createdAtMillis,
+            modalidadPago = modalidadPago,
+            metodoPago = metodoPago,
+            cuentaPagoDestino = doc.getString("cuentaPagoDestino").orEmpty().trim().take(160),
+            montoPagadoUsd = (doc.get("montoPagadoUsd") as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0.0, 1_000_000_000.0)
+                ?: 0.0,
+            montoPagadoBs = (doc.get("montoPagadoBs") as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0.0, 1_000_000_000_000.0)
+                ?: 0.0,
+            tasaEuroBcvUsada = (doc.get("tasaEuroBcvUsada") as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0.0, 1_000_000_000.0)
+                ?: 0.0,
+            referenciaPago = doc.getString("referenciaPago").orEmpty().trim().take(120),
+            deliveryCostoUsd = (doc.get("deliveryCostoUsd") as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0.0, 1_000_000_000.0)
+                ?: 0.0,
+            deliveryDistanciaKm = (doc.get("deliveryDistanciaKm") as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() }
+                ?.coerceIn(0.0, 1_000_000.0)
+                ?: 0.0,
+            deliveryDireccion = doc.getString("deliveryDireccion").orEmpty().trim().take(300),
+            deliveryLat = (doc.get("deliveryLat") as? Number)?.toDouble()?.takeIf { it.isFinite() },
+            deliveryLng = (doc.get("deliveryLng") as? Number)?.toDouble()?.takeIf { it.isFinite() },
+            envioEmpresa = envioEmpresa,
+            envioNombre = doc.getString("envioNombre").orEmpty().trim().take(100),
+            envioApellido = doc.getString("envioApellido").orEmpty().trim().take(100),
+            envioCedula = doc.getString("envioCedula").orEmpty().trim().take(40),
+            envioTelefono = doc.getString("envioTelefono").orEmpty().trim().take(40),
+            envioOficina = doc.getString("envioOficina").orEmpty().trim().take(300)
         )
     }
 
@@ -355,6 +487,7 @@ class WebStoreRepository(
         private const val ESTADO_IMPORTADO = "importado"
         private const val MAX_BATCH_OPS = 450
         private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
+        private const val LEGACY_TALLER_NAME = "Taller de Corbatines y Tirantes"
         private const val DEFAULT_CURRENCY = "$"
     }
 }

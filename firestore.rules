@@ -68,6 +68,8 @@ service cloud.firestore {
              isNonNegInt32(data.productosCount) &&
              isNonNegInt32(data.pedidosCount) &&
              (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             (!('metodosCobroJson' in data) || (data.metodosCobroJson is string && data.metodosCobroJson.size() <= 30000)) &&
+             (!('ubicacionTallerJson' in data) || (data.ubicacionTallerJson is string && data.ubicacionTallerJson.size() <= 2000)) &&
              isValidTimestamps(data);
     }
 
@@ -148,6 +150,46 @@ service cloud.firestore {
              isValidTimestamps(data);
     }
 
+    function isValidCuentaNacionalItem(item) {
+      return item is map &&
+             item.keys().hasAll(['banco', 'titular', 'ciRif', 'numeroCuenta']) &&
+             item.keys().hasOnly(['banco', 'titular', 'ciRif', 'numeroCuenta']) &&
+             item.banco is string && item.banco.size() >= 1 && item.banco.size() <= 80 &&
+             item.titular is string && item.titular.size() <= 120 &&
+             item.ciRif is string && item.ciRif.size() <= 40 &&
+             item.numeroCuenta is string && item.numeroCuenta.size() >= 1 && item.numeroCuenta.size() <= 40;
+    }
+
+    function isValidPagoMovilItem(item) {
+      return item is map &&
+             item.keys().hasAll(['banco', 'titular', 'ciRif', 'telefono']) &&
+             item.keys().hasOnly(['banco', 'titular', 'ciRif', 'telefono']) &&
+             item.banco is string && item.banco.size() >= 1 && item.banco.size() <= 80 &&
+             item.titular is string && item.titular.size() <= 120 &&
+             item.ciRif is string && item.ciRif.size() <= 40 &&
+             item.telefono is string && item.telefono.size() >= 1 && item.telefono.size() <= 30;
+    }
+
+    function isValidBinanceMap(b) {
+      return b is map &&
+             b.keys().hasAll(['email', 'telefono', 'payId']) &&
+             b.keys().hasOnly(['email', 'telefono', 'payId']) &&
+             b.email is string && b.email.size() <= 120 &&
+             b.telefono is string && b.telefono.size() <= 40 &&
+             b.payId is string && b.payId.size() <= 80 &&
+             (b.email.size() >= 1 || b.telefono.size() >= 1 || b.payId.size() >= 1);
+    }
+
+    function isValidUbicacionTaller(loc) {
+      return loc is map &&
+             loc.keys().hasAll(['lat', 'lng', 'direccion']) &&
+             loc.keys().hasOnly(['lat', 'lng', 'direccion']) &&
+             loc.lat is number && loc.lat >= -90 && loc.lat <= 90 &&
+             loc.lng is number && loc.lng >= -180 && loc.lng <= 180 &&
+             (loc.lat != 0 || loc.lng != 0) &&
+             loc.direccion is string && loc.direccion.size() <= 240;
+    }
+
     function isValidTienda(data, storeId) {
       return data.ownerId is string &&
              data.ownerId == storeId &&
@@ -160,6 +202,19 @@ service cloud.firestore {
              data.simboloMoneda.size() <= 10 &&
              data.activa is bool &&
              isNonNegInt32(data.productosCount) &&
+             (!('tasaEuroBcv' in data) || isNonNegAmount(data.tasaEuroBcv)) &&
+             (!('tasaEuroBcvActualizada' in data) ||
+              (data.tasaEuroBcvActualizada is string && data.tasaEuroBcvActualizada.size() <= 80)) &&
+             (!('cuentasNacionales' in data) ||
+              (data.cuentasNacionales is list &&
+               data.cuentasNacionales.size() <= 20 &&
+               (data.cuentasNacionales.size() == 0 || isValidCuentaNacionalItem(data.cuentasNacionales[0])))) &&
+             (!('pagosMoviles' in data) ||
+              (data.pagosMoviles is list &&
+               data.pagosMoviles.size() <= 20 &&
+               (data.pagosMoviles.size() == 0 || isValidPagoMovilItem(data.pagosMoviles[0])))) &&
+             (!('binance' in data) || isValidBinanceMap(data.binance)) &&
+             (!('ubicacionTaller' in data) || isValidUbicacionTaller(data.ubicacionTaller)) &&
              isValidTimestamps(data);
     }
 
@@ -208,6 +263,59 @@ service cloud.firestore {
              data.clienteTelefono.size() <= 40 &&
              data.notas is string &&
              data.notas.size() <= 500 &&
+             (!('metodoEntrega' in data) ||
+              (data.metodoEntrega is string && data.metodoEntrega in ['delivery', 'retiro', 'envio_nacional'])) &&
+             (!('deliveryCostoUsd' in data) || isNonNegAmount(data.deliveryCostoUsd)) &&
+             (!('deliveryDistanciaKm' in data) ||
+              (data.deliveryDistanciaKm is number && data.deliveryDistanciaKm >= 0 && data.deliveryDistanciaKm <= 1000000)) &&
+             (!('deliveryDireccion' in data) ||
+              (data.deliveryDireccion is string && data.deliveryDireccion.size() <= 300)) &&
+             (!('deliveryLat' in data) ||
+              (data.deliveryLat is number && data.deliveryLat >= -90 && data.deliveryLat <= 90)) &&
+             (!('deliveryLng' in data) ||
+              (data.deliveryLng is number && data.deliveryLng >= -180 && data.deliveryLng <= 180)) &&
+             (!('envioEmpresa' in data) ||
+              (data.envioEmpresa is string && data.envioEmpresa in ['', 'mrw', 'tealca', 'zoom'])) &&
+             (!('envioNombre' in data) ||
+              (data.envioNombre is string && data.envioNombre.size() <= 100)) &&
+             (!('envioApellido' in data) ||
+              (data.envioApellido is string && data.envioApellido.size() <= 100)) &&
+             (!('envioCedula' in data) ||
+              (data.envioCedula is string && data.envioCedula.size() <= 40)) &&
+             (!('envioTelefono' in data) ||
+              (data.envioTelefono is string && data.envioTelefono.size() <= 40)) &&
+             (!('envioOficina' in data) ||
+              (data.envioOficina is string && data.envioOficina.size() <= 300)) &&
+             (!('metodoEntrega' in data) ||
+              data.metodoEntrega != 'envio_nacional' ||
+              ('envioEmpresa' in data &&
+               data.envioEmpresa in ['mrw', 'tealca', 'zoom'] &&
+               'envioNombre' in data && data.envioNombre is string && data.envioNombre.size() >= 1 &&
+               'envioApellido' in data && data.envioApellido is string && data.envioApellido.size() >= 1 &&
+               'envioCedula' in data && data.envioCedula is string && data.envioCedula.size() >= 1 &&
+               'envioTelefono' in data && data.envioTelefono is string && data.envioTelefono.size() >= 1 &&
+               'envioOficina' in data && data.envioOficina is string && data.envioOficina.size() >= 1)) &&
+             (!('modalidadPago' in data) ||
+              (data.modalidadPago is string && data.modalidadPago in ['pago_completo', 'abono', 'pagar_luego'])) &&
+             (!('metodoPago' in data) ||
+              (data.metodoPago is string && data.metodoPago in ['', 'pago_movil', 'banco_nacional', 'binance'])) &&
+             (!('cuentaPagoDestino' in data) ||
+              (data.cuentaPagoDestino is string && data.cuentaPagoDestino.size() <= 160)) &&
+             (!('montoPagadoUsd' in data) || isNonNegAmount(data.montoPagadoUsd)) &&
+             (!('montoPagadoBs' in data) ||
+              (data.montoPagadoBs is number && data.montoPagadoBs >= 0 && data.montoPagadoBs <= 1000000000000)) &&
+             (!('tasaEuroBcvUsada' in data) || isNonNegAmount(data.tasaEuroBcvUsada)) &&
+             (!('referenciaPago' in data) ||
+              (data.referenciaPago is string && data.referenciaPago.size() <= 120)) &&
+             (!('modalidadPago' in data) ||
+              !(data.modalidadPago in ['pago_completo', 'abono']) ||
+              ('metodoPago' in data &&
+               data.metodoPago in ['pago_movil', 'banco_nacional', 'binance'] &&
+               'montoPagadoUsd' in data &&
+               data.montoPagadoUsd > 0 &&
+               'referenciaPago' in data &&
+               data.referenciaPago is string &&
+               data.referenciaPago.size() >= 1)) &&
              data.items is list &&
              data.items.size() >= 1 &&
              data.items.size() <= 30 &&
@@ -231,7 +339,8 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'userId', 'nombreTaller', 'simboloMoneda',
                          'materialesCount', 'productosCount', 'pedidosCount',
-                         'email', 'createdAt', 'updatedAt'
+                         'email', 'metodosCobroJson', 'ubicacionTallerJson',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserBackup(incoming(), userId);
       allow update: if isValidId(userId) &&
@@ -239,7 +348,8 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'nombreTaller', 'simboloMoneda',
                          'materialesCount', 'productosCount', 'pedidosCount',
-                         'email', 'updatedAt'
+                         'email', 'metodosCobroJson', 'ubicacionTallerJson',
+                         'updatedAt'
                        ]) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
@@ -410,7 +520,11 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'ownerId', 'nombreTaller', 'simboloMoneda',
-                         'activa', 'productosCount', 'createdAt', 'updatedAt'
+                         'activa', 'productosCount',
+                         'tasaEuroBcv', 'tasaEuroBcvActualizada',
+                         'cuentasNacionales', 'pagosMoviles', 'binance',
+                         'ubicacionTaller',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        isValidTienda(incoming(), storeId);
       allow update: if isSignedIn() &&
@@ -419,7 +533,11 @@ service cloud.firestore {
                        isValidTienda(incoming(), storeId) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'nombreTaller', 'simboloMoneda',
-                         'activa', 'productosCount', 'updatedAt'
+                         'activa', 'productosCount',
+                         'tasaEuroBcv', 'tasaEuroBcvActualizada',
+                         'cuentasNacionales', 'pagosMoviles', 'binance',
+                         'ubicacionTaller',
+                         'updatedAt'
                        ]) &&
                        incoming().ownerId == existing().ownerId &&
                        incoming().createdAt == existing().createdAt;
@@ -472,7 +590,15 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'storeId', 'clienteUid', 'clienteNombre',
-                           'clienteTelefono', 'notas', 'items',
+                           'clienteTelefono', 'metodoEntrega',
+                           'deliveryCostoUsd', 'deliveryDistanciaKm', 'deliveryDireccion',
+                           'deliveryLat', 'deliveryLng',
+                           'envioEmpresa', 'envioNombre', 'envioApellido',
+                           'envioCedula', 'envioTelefono', 'envioOficina',
+                           'modalidadPago', 'metodoPago', 'cuentaPagoDestino',
+                           'montoPagadoUsd', 'montoPagadoBs', 'tasaEuroBcvUsada',
+                           'referenciaPago',
+                           'notas', 'items',
                            'totalEstimado', 'estado', 'createdAt', 'updatedAt'
                          ]) &&
                          ((!isSignedIn() && incoming().clienteUid == 'public_web') ||

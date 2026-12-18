@@ -54,7 +54,7 @@ jobs:
             '
             echo "Configuracion web de Firebase generada desde los secretos de GitHub."
           else
-            echo "Usando web/config.js del repositorio."
+            echo "Usando web/config.js base del repositorio."
           fi
 
       - name: Subir archivo de la pagina

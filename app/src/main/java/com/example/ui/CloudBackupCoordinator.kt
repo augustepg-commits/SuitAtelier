@@ -360,7 +360,8 @@ class CloudBackupCoordinator(
             productos: List<ProductoEntity>,
             recetas: List<RecetaItemEntity>,
             pedidos: List<PedidoEntity>,
-            items: List<PedidoItemEntity>
+            items: List<PedidoItemEntity>,
+            metodosCobro: com.example.data.repository.MetodosCobroConfig? = null
         ): Int {
             var hash = config.hashCode()
             hash = 31 * hash + materiales.sortedBy { it.id }.hashCode()
@@ -368,6 +369,7 @@ class CloudBackupCoordinator(
             hash = 31 * hash + recetas.sortedBy { it.id }.hashCode()
             hash = 31 * hash + pedidos.sortedBy { it.id }.hashCode()
             hash = 31 * hash + items.sortedBy { it.id }.hashCode()
+            hash = 31 * hash + (metodosCobro?.hashCode() ?: 0)
             return hash
         }
 
@@ -377,7 +379,8 @@ class CloudBackupCoordinator(
             productos = payload.productos,
             recetas = payload.recetas,
             pedidos = payload.pedidos,
-            items = payload.pedidoItems
+            items = payload.pedidoItems,
+            metodosCobro = payload.metodosCobro
         )
     }
 }

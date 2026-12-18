@@ -25,23 +25,62 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import com.example.util.WorkshopLocationHelper
+
 data class TallerConfig(
     val nombreTaller: String,
-    val simboloMoneda: String
-)
+    val simboloMoneda: String,
+    val latitudTaller: Double? = null,
+    val longitudTaller: Double? = null,
+    val direccionTaller: String = ""
+) {
+    val tieneUbicacionTaller: Boolean
+        get() = WorkshopLocationHelper.coordenadasValidas(latitudTaller, longitudTaller)
+}
 
 class TallerRepository(context: Context) {
     private val appContext = context.applicationContext
     private val dao: TallerDao = TallerDatabase.obtenerInstancia(appContext).tallerDao()
     private val prefs = appContext.getSharedPreferences("taller_prefs", Context.MODE_PRIVATE)
 
-    private val _config = MutableStateFlow(
-        TallerConfig(
-            nombreTaller = prefs.getString("nombre_taller", DEFAULT_TALLER_NAME) ?: DEFAULT_TALLER_NAME,
-            simboloMoneda = prefs.getString("simbolo_moneda", DEFAULT_CURRENCY) ?: DEFAULT_CURRENCY
-        )
-    )
+    private val _config = MutableStateFlow(leerConfigNormalizada())
     val config: StateFlow<TallerConfig> = _config.asStateFlow()
+
+    private val _metodosCobro = MutableStateFlow(leerMetodosCobroInicial())
+    val metodosCobro: StateFlow<MetodosCobroConfig> = _metodosCobro.asStateFlow()
+
+    private fun leerConfigNormalizada(): TallerConfig {
+        val rawNombre = prefs.getString("nombre_taller", DEFAULT_TALLER_NAME)
+        val nombreNormalizado = normalizarNombreTaller(rawNombre)
+        if (!rawNombre.isNullOrBlank() && nombreNormalizado != rawNombre.trim()) {
+            prefs.edit().putString("nombre_taller", nombreNormalizado).apply()
+        }
+        val moneda = prefs.getString("simbolo_moneda", DEFAULT_CURRENCY)
+            ?.takeIf { it.isNotBlank() } ?: DEFAULT_CURRENCY
+        val lat = prefs.getString(KEY_TALLER_LAT, null)?.toDoubleOrNull()
+        val lng = prefs.getString(KEY_TALLER_LNG, null)?.toDoubleOrNull()
+        val coordsValidas = WorkshopLocationHelper.coordenadasValidas(lat, lng)
+        val direccion = prefs.getString(KEY_TALLER_ADDRESS, "").orEmpty().trim().take(240)
+        return TallerConfig(
+            nombreTaller = nombreNormalizado,
+            simboloMoneda = moneda,
+            latitudTaller = if (coordsValidas) lat else null,
+            longitudTaller = if (coordsValidas) lng else null,
+            direccionTaller = direccion
+        )
+    }
+
+    private fun leerMetodosCobroInicial(): MetodosCobroConfig {
+        val raw = prefs.getString(KEY_PAYMENT_METHODS_JSON, null)
+        if (raw.isNullOrBlank()) {
+            val inicial = defaultMetodosCobroConfig()
+            prefs.edit()
+                .putString(KEY_PAYMENT_METHODS_JSON, MetodosCobroSerializer.toJsonString(inicial))
+                .apply()
+            return inicial
+        }
+        return MetodosCobroSerializer.fromJsonString(raw).getOrElse { defaultMetodosCobroConfig() }
+    }
 
     val materiales: Flow<List<MaterialEntity>> = dao.observarMateriales()
     val productos: Flow<List<ProductoEntity>> = dao.observarProductos()
@@ -132,9 +171,48 @@ class TallerRepository(context: Context) {
         clienteNombre: String,
         clienteTelefono: String,
         notasCliente: String,
-        itemsWeb: List<WebOrderLineInput>
+        itemsWeb: List<WebOrderLineInput>,
+        metodoEntrega: String = "",
+        modalidadPago: String = "",
+        metodoPago: String = "",
+        cuentaPagoDestino: String = "",
+        montoPagadoUsd: Double = 0.0,
+        montoPagadoBs: Double = 0.0,
+        tasaEuroBcvUsada: Double = 0.0,
+        referenciaPago: String = "",
+        deliveryCostoUsd: Double = 0.0,
+        deliveryDistanciaKm: Double = 0.0,
+        deliveryDireccion: String = "",
+        envioEmpresa: String = "",
+        envioNombre: String = "",
+        envioApellido: String = "",
+        envioCedula: String = "",
+        envioTelefono: String = "",
+        envioOficina: String = ""
     ): Result<PedidoEntity> {
-        return dao.crearPedidoDesdeWeb(clienteNombre, clienteTelefono, notasCliente, itemsWeb)
+        return dao.crearPedidoDesdeWeb(
+            clienteNombre = clienteNombre,
+            clienteTelefono = clienteTelefono,
+            notasCliente = notasCliente,
+            itemsWeb = itemsWeb,
+            metodoEntrega = metodoEntrega,
+            modalidadPago = modalidadPago,
+            metodoPago = metodoPago,
+            cuentaPagoDestino = cuentaPagoDestino,
+            montoPagadoUsd = montoPagadoUsd,
+            montoPagadoBs = montoPagadoBs,
+            tasaEuroBcvUsada = tasaEuroBcvUsada,
+            referenciaPago = referenciaPago,
+            deliveryCostoUsd = deliveryCostoUsd,
+            deliveryDistanciaKm = deliveryDistanciaKm,
+            deliveryDireccion = deliveryDireccion,
+            envioEmpresa = envioEmpresa,
+            envioNombre = envioNombre,
+            envioApellido = envioApellido,
+            envioCedula = envioCedula,
+            envioTelefono = envioTelefono,
+            envioOficina = envioOficina
+        )
     }
 
     suspend fun editarPedidoPendiente(
@@ -194,10 +272,106 @@ class TallerRepository(context: Context) {
             .putString("nombre_taller", limpioNombre)
             .putString("simbolo_moneda", limpioMoneda)
             .apply()
-        _config.value = TallerConfig(
+        _config.value = _config.value.copy(
             nombreTaller = limpioNombre,
             simboloMoneda = limpioMoneda
         )
+    }
+
+    fun guardarUbicacionTaller(
+        latitud: Double?,
+        longitud: Double?,
+        direccion: String
+    ) {
+        val validas = WorkshopLocationHelper.coordenadasValidas(latitud, longitud)
+        val direccionLimpia = direccion.trim().take(240)
+        val editor = prefs.edit()
+        if (validas && latitud != null && longitud != null) {
+            editor.putString(KEY_TALLER_LAT, latitud.toString())
+                .putString(KEY_TALLER_LNG, longitud.toString())
+                .putString(KEY_TALLER_ADDRESS, direccionLimpia)
+        } else {
+            editor.remove(KEY_TALLER_LAT)
+                .remove(KEY_TALLER_LNG)
+                .putString(KEY_TALLER_ADDRESS, direccionLimpia)
+        }
+        editor.apply()
+        _config.value = _config.value.copy(
+            latitudTaller = if (validas) latitud else null,
+            longitudTaller = if (validas) longitud else null,
+            direccionTaller = direccionLimpia
+        )
+    }
+
+    fun guardarMetodosCobro(nuevo: MetodosCobroConfig) {
+        val saneado = nuevo.copy(
+            cuentasNacionales = nuevo.cuentasNacionales.take(20),
+            pagosMoviles = nuevo.pagosMoviles.take(20)
+        )
+        prefs.edit()
+            .putString(KEY_PAYMENT_METHODS_JSON, MetodosCobroSerializer.toJsonString(saneado))
+            .apply()
+        _metodosCobro.value = saneado
+    }
+
+    fun guardarCuentaNacional(cuenta: CuentaNacionalConfig) {
+        val actual = _metodosCobro.value
+        val lista = actual.cuentasNacionales.toMutableList()
+        val idx = lista.indexOfFirst { it.id == cuenta.id }
+        if (idx >= 0) {
+            lista[idx] = cuenta
+        } else if (lista.size < 20) {
+            lista.add(cuenta)
+        }
+        guardarMetodosCobro(actual.copy(cuentasNacionales = lista))
+    }
+
+    fun eliminarCuentaNacional(id: String) {
+        val actual = _metodosCobro.value
+        guardarMetodosCobro(
+            actual.copy(cuentasNacionales = actual.cuentasNacionales.filterNot { it.id == id })
+        )
+    }
+
+    fun guardarPagoMovil(cuenta: PagoMovilConfig) {
+        val actual = _metodosCobro.value
+        val lista = actual.pagosMoviles.toMutableList()
+        val idx = lista.indexOfFirst { it.id == cuenta.id }
+        if (idx >= 0) {
+            lista[idx] = cuenta
+        } else if (lista.size < 20) {
+            lista.add(cuenta)
+        }
+        guardarMetodosCobro(actual.copy(pagosMoviles = lista))
+    }
+
+    fun eliminarPagoMovil(id: String) {
+        val actual = _metodosCobro.value
+        guardarMetodosCobro(
+            actual.copy(pagosMoviles = actual.pagosMoviles.filterNot { it.id == id })
+        )
+    }
+
+    fun guardarBinance(binance: BinanceConfig) {
+        val actual = _metodosCobro.value
+        guardarMetodosCobro(actual.copy(binance = binance))
+    }
+
+    fun actualizarTasaEuroBcvApi(tasa: Double, fecha: String) {
+        if (!tasa.isFinite() || tasa <= 0.0) return
+        val actual = _metodosCobro.value
+        guardarMetodosCobro(
+            actual.copy(
+                tasaEuroBcvApi = tasa,
+                tasaEuroBcvActualizada = fecha.trim().take(80)
+            )
+        )
+    }
+
+    fun guardarTasaEuroBcvManual(tasaManual: Double) {
+        val limpia = if (tasaManual.isFinite() && tasaManual > 0.0) tasaManual else 0.0
+        val actual = _metodosCobro.value
+        guardarMetodosCobro(actual.copy(tasaEuroBcvManual = limpia))
     }
 
     // --- Respaldo y Restauración ---
@@ -210,7 +384,8 @@ class TallerRepository(context: Context) {
             productos = dao.obtenerProductosAhora(),
             recetas = dao.obtenerTodasLasRecetasAhora(),
             pedidos = dao.obtenerTodosLosPedidosAhora(),
-            pedidoItems = dao.obtenerTodosLosItemsAhora()
+            pedidoItems = dao.obtenerTodosLosItemsAhora(),
+            metodosCobro = _metodosCobro.value
         )
     }
 
@@ -261,7 +436,19 @@ class TallerRepository(context: Context) {
                 pedidos = payload.pedidos,
                 pedidoItems = payload.pedidoItems
             )
-            guardarConfiguracion(payload.config.nombreTaller, payload.config.simboloMoneda)
+            guardarConfiguracion(
+                normalizarNombreTaller(payload.config.nombreTaller),
+                payload.config.simboloMoneda
+            )
+            if (payload.config.tieneUbicacionTaller || payload.config.direccionTaller.isNotBlank()) {
+                guardarUbicacionTaller(
+                    latitud = payload.config.latitudTaller,
+                    longitud = payload.config.longitudTaller,
+                    direccion = payload.config.direccionTaller
+                )
+            }
+            payload.metodosCobro?.let { guardarMetodosCobro(it) }
+            Unit
         }
     }
 
@@ -356,7 +543,17 @@ class TallerRepository(context: Context) {
 
     companion object {
         private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
+        private const val LEGACY_TALLER_NAME = "Taller de Corbatines y Tirantes"
         private const val DEFAULT_CURRENCY = "$"
+
+        internal fun normalizarNombreTaller(nombre: String?): String {
+            val limpio = nombre?.trim().orEmpty()
+            return if (limpio.isEmpty() || limpio.equals(LEGACY_TALLER_NAME, ignoreCase = true)) {
+                DEFAULT_TALLER_NAME
+            } else {
+                limpio
+            }
+        }
         private const val KEY_AUTO_BACKUP_ENABLED = "cloud_auto_backup_enabled"
         private const val KEY_LAST_LINKED_UID = "cloud_last_linked_uid"
         private const val KEY_GUEST_MODE = "guest_mode_enabled"
@@ -365,6 +562,10 @@ class TallerRepository(context: Context) {
         private const val KEY_WEB_SHORT_SOURCE_URL = "web_store_short_source_url"
         private const val KEY_WEB_SHORT_URL = "web_store_short_url"
         private const val KEY_IMPORTED_WEB_ORDER_IDS = "imported_web_order_ids"
+        private const val KEY_PAYMENT_METHODS_JSON = "payment_methods_config_json"
+        private const val KEY_TALLER_LAT = "workshop_origin_lat"
+        private const val KEY_TALLER_LNG = "workshop_origin_lng"
+        private const val KEY_TALLER_ADDRESS = "workshop_origin_address"
         private const val MAX_IMPORTED_WEB_IDS = 500
     }
 }

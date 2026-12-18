@@ -349,6 +349,7 @@ function validWebOrder(storeId, clienteUid, ts = pastDate(5000)) {
     clienteUid,
     clienteNombre: "Carlos Ruiz",
     clienteTelefono: "+573009998877",
+    metodoEntrega: "delivery",
     notas: "Color vino tinto",
     items: [
       {
@@ -463,9 +464,22 @@ test("Incoming web orders: public guest or signed-in customer creates only on ac
     })
   );
 
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_bad_delivery`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      metodoEntrega: "dron",
+    })
+  );
+
   // Valid unauthenticated guest order succeeds with clienteUid == 'public_web'
   const orderRefGuest = unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_guest_1`);
   await assertSucceeds(orderRefGuest.set(validWebOrder(ALICE_UID, "public_web")));
+  await assertSucceeds(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_guest_retiro`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      metodoEntrega: "retiro",
+    })
+  );
 
   // Unauthenticated guest CANNOT read, list, update, or delete orders (PII protection)
   await assertFails(orderRefGuest.get());
@@ -519,3 +533,202 @@ test("Incoming web orders: public guest or signed-in customer creates only on ac
     bob.doc(`tiendas/${ALICE_UID}/pedidos_web/web_closed`).set(validWebOrder(ALICE_UID, BOB_UID))
   );
 });
+
+test("User backup stores optional metodosCobroJson and storefront exposes active payment accounts & BCV rate", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const created = pastDate(10000);
+
+  await assertSucceeds(
+    alice.doc(`users/${ALICE_UID}`).set({
+      ...validUserMeta(ALICE_UID, created),
+      metodosCobroJson: JSON.stringify({ tasaEuroBcvApi: 502.52 }),
+    })
+  );
+
+  const tiendaConCobros = {
+    ...validTienda(ALICE_UID, true, created),
+    tasaEuroBcv: 502.52,
+    tasaEuroBcvActualizada: "2026-12-18 08:30",
+    cuentasNacionales: [
+      {
+        banco: "Banesco",
+        titular: "Augusto Peña",
+        ciRif: "V26803613",
+        numeroCuenta: "01340067970671048091",
+      },
+    ],
+    pagosMoviles: [
+      {
+        banco: "Banesco",
+        titular: "Augusto Peña",
+        ciRif: "V26803613",
+        telefono: "04124431998",
+      },
+    ],
+    binance: {
+      email: "augustepg@gmail.com",
+      telefono: "04124431998",
+      payId: "1117874293",
+    },
+  };
+  await assertSucceeds(alice.doc(`tiendas/${ALICE_UID}`).set(tiendaConCobros));
+
+  // Malformed national account fails
+  await assertFails(
+    alice.doc(`tiendas/${ALICE_UID}`).update({
+      cuentasNacionales: [{ banco: "Banesco", extraKeyLeak: "nope" }],
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Web order: pagar_luego without reference succeeds
+  await assertSucceeds(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_pay_later`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      modalidadPago: "pagar_luego",
+      metodoPago: "",
+      cuentaPagoDestino: "",
+      montoPagadoUsd: 0,
+      montoPagadoBs: 0,
+      tasaEuroBcvUsada: 502.52,
+      referenciaPago: "",
+    })
+  );
+
+  // Web order: pago_completo without reference or valid method fails
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_pay_full_missing_ref`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      modalidadPago: "pago_completo",
+      metodoPago: "pago_movil",
+      cuentaPagoDestino: "Banesco • 04124431998",
+      montoPagadoUsd: 24.0,
+      montoPagadoBs: 12060.48,
+      tasaEuroBcvUsada: 502.52,
+      referenciaPago: "",
+    })
+  );
+
+  // Web order: pago_completo with Pago Movil and reference succeeds
+  await assertSucceeds(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_pay_full_ok`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      modalidadPago: "pago_completo",
+      metodoPago: "pago_movil",
+      cuentaPagoDestino: "Banesco • 04124431998",
+      montoPagadoUsd: 24.0,
+      montoPagadoBs: 12060.48,
+      tasaEuroBcvUsada: 502.52,
+      referenciaPago: "98765432",
+    })
+  );
+
+  // Web order: abono with Binance succeeds
+  await assertSucceeds(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_pay_abono_ok`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      modalidadPago: "abono",
+      metodoPago: "binance",
+      cuentaPagoDestino: "Pay ID 1117874293",
+      montoPagadoUsd: 12.0,
+      montoPagadoBs: 0,
+      tasaEuroBcvUsada: 502.52,
+      referenciaPago: "BIN-445566",
+    })
+  );
+});
+
+test("Workshop origin ubicacionTaller, Delivery route fields, and Envío nacional (MRW/Tealca/Zoom) validation", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const unauth = testEnv.unauthenticatedContext().firestore();
+  const created = pastDate(10000);
+
+  // User backup stores optional ubicacionTallerJson
+  await assertSucceeds(
+    alice.doc(`users/${ALICE_UID}`).set({
+      ...validUserMeta(ALICE_UID, created),
+      ubicacionTallerJson: JSON.stringify({ lat: 10.4806, lng: -66.9036, direccion: "Caracas" }),
+    })
+  );
+
+  // Public store accepts valid ubicacionTaller and rejects invalid coords (0,0) or >90 lat
+  await assertFails(
+    alice.doc(`tiendas/${ALICE_UID}`).set({
+      ...validTienda(ALICE_UID, true, created),
+      ubicacionTaller: { lat: 0, lng: 0, direccion: "Invalida" },
+    })
+  );
+  await assertFails(
+    alice.doc(`tiendas/${ALICE_UID}`).set({
+      ...validTienda(ALICE_UID, true, created),
+      ubicacionTaller: { lat: 95, lng: -66.9, direccion: "Fuera de rango" },
+    })
+  );
+  await assertSucceeds(
+    alice.doc(`tiendas/${ALICE_UID}`).set({
+      ...validTienda(ALICE_UID, true, created),
+      ubicacionTaller: { lat: 10.4806, lng: -66.9036, direccion: "Av. Principal, Caracas" },
+    })
+  );
+
+  // Delivery web order with route price, km, address, lat, lng succeeds
+  await assertSucceeds(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_delivery_coords_ok`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      metodoEntrega: "delivery",
+      deliveryCostoUsd: 4.25,
+      deliveryDistanciaKm: 8.5,
+      deliveryDireccion: "Altamira, Chacao, Caracas",
+      deliveryLat: 10.4961,
+      deliveryLng: -66.8515,
+      totalEstimado: 28.25,
+    })
+  );
+
+  // Envío nacional: missing required fields fails
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_envio_incomplete`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      metodoEntrega: "envio_nacional",
+      envioEmpresa: "mrw",
+      envioNombre: "Ana",
+      envioApellido: "",
+      envioCedula: "V20111222",
+      envioTelefono: "+58 412 0000000",
+      envioOficina: "MRW Chacao",
+    })
+  );
+
+  // Envío nacional: unsupported courier fails
+  await assertFails(
+    unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_envio_bad_courier`).set({
+      ...validWebOrder(ALICE_UID, "public_web"),
+      metodoEntrega: "envio_nacional",
+      envioEmpresa: "dhl",
+      envioNombre: "Ana",
+      envioApellido: "López",
+      envioCedula: "V20111222",
+      envioTelefono: "+58 412 0000000",
+      envioOficina: "Oficina Principal",
+    })
+  );
+
+  // Envío nacional: MRW, Tealca, Zoom with all 5 fields succeed
+  for (const courier of ["mrw", "tealca", "zoom"]) {
+    await assertSucceeds(
+      unauth.doc(`tiendas/${ALICE_UID}/pedidos_web/web_envio_${courier}_ok`).set({
+        ...validWebOrder(ALICE_UID, "public_web"),
+        metodoEntrega: "envio_nacional",
+        envioEmpresa: courier,
+        envioNombre: "Ana",
+        envioApellido: "López",
+        envioCedula: "V20111222",
+        envioTelefono: "+58 412 0000000",
+        envioOficina: `Agencia ${courier.toUpperCase()} Centro`,
+      })
+    );
+  }
+});
+
+

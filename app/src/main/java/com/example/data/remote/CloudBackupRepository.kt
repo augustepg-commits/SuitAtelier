@@ -7,6 +7,7 @@ import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
 import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
+import com.example.data.repository.MetodosCobroSerializer
 import com.example.data.repository.TallerConfig
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
@@ -330,6 +331,20 @@ class CloudBackupRepository(
 
             // Metadata document written last so updatedAt marks a finished backup
             val cleanEmail = email?.trim()?.take(254)?.takeIf { it.isNotEmpty() }
+            val metodosCobroJson = payload.metodosCobro?.let {
+                MetodosCobroSerializer.toJsonString(it).take(30000)
+            }
+            val ubicacionTallerJson = if (payload.config.tieneUbicacionTaller || payload.config.direccionTaller.isNotBlank()) {
+                org.json.JSONObject().apply {
+                    if (payload.config.latitudTaller != null && payload.config.longitudTaller != null) {
+                        put("lat", payload.config.latitudTaller)
+                        put("lng", payload.config.longitudTaller)
+                    }
+                    put("direccion", payload.config.direccionTaller.take(240))
+                }.toString().take(2000)
+            } else {
+                null
+            }
             val metaFields = mutableMapOf<String, Any>(
                 "nombreTaller" to sanitizeRequired(payload.config.nombreTaller, DEFAULT_TALLER_NAME, 150),
                 "simboloMoneda" to sanitizeRequired(payload.config.simboloMoneda, DEFAULT_CURRENCY, 10),
@@ -338,6 +353,14 @@ class CloudBackupRepository(
                 "pedidosCount" to validPedidos.size.toLong(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (!metodosCobroJson.isNullOrBlank()) {
+                metaFields["metodosCobroJson"] = metodosCobroJson
+            }
+            if (!ubicacionTallerJson.isNullOrBlank()) {
+                metaFields["ubicacionTallerJson"] = ubicacionTallerJson
+            } else if (userExists) {
+                metaFields["ubicacionTallerJson"] = FieldValue.delete()
+            }
             if (userExists) {
                 if (cleanEmail != null) {
                     metaFields["email"] = cleanEmail
@@ -397,16 +420,32 @@ class CloudBackupRepository(
                 return Result.success(null)
             }
 
+            val rawNombre = userSnap.getString("nombreTaller")?.trim().orEmpty()
+            val ubicacionObj = userSnap.getString("ubicacionTallerJson")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { rawJson -> runCatching { org.json.JSONObject(rawJson) }.getOrNull() }
+            val latCloud = ubicacionObj?.optDouble("lat", Double.NaN)?.takeIf { it.isFinite() }
+            val lngCloud = ubicacionObj?.optDouble("lng", Double.NaN)?.takeIf { it.isFinite() }
+            val direccionCloud = ubicacionObj?.optString("direccion", "").orEmpty().trim().take(240)
             val config = TallerConfig(
-                nombreTaller = userSnap.getString("nombreTaller")
-                    ?.takeIf { it.isNotBlank() } ?: DEFAULT_TALLER_NAME,
+                nombreTaller = if (rawNombre.isEmpty() || rawNombre.equals("Taller de Corbatines y Tirantes", ignoreCase = true)) {
+                    DEFAULT_TALLER_NAME
+                } else {
+                    rawNombre
+                },
                 simboloMoneda = userSnap.getString("simboloMoneda")
-                    ?.takeIf { it.isNotBlank() } ?: DEFAULT_CURRENCY
+                    ?.takeIf { it.isNotBlank() } ?: DEFAULT_CURRENCY,
+                latitudTaller = latCloud,
+                longitudTaller = lngCloud,
+                direccionTaller = direccionCloud
             )
             val updatedAtMillis = userSnap.getTimestamp(
                 "updatedAt",
                 DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
             )?.toDate()?.time ?: System.currentTimeMillis()
+            val metodosCobro = userSnap.getString("metodosCobroJson")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { MetodosCobroSerializer.fromJsonString(it).getOrNull() }
 
             activeOp = OperationType.LIST
             activePath = "${userRef.path}/$SUB_MATERIALES"
@@ -504,7 +543,8 @@ class CloudBackupRepository(
                     productos = productos,
                     recetas = recetas,
                     pedidos = pedidos,
-                    pedidoItems = pedidoItems
+                    pedidoItems = pedidoItems,
+                    metodosCobro = metodosCobro
                 )
             )
         } catch (e: CancellationException) {

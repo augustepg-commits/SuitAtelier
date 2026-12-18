@@ -54,4 +54,9 @@
     <string name="web_orders_preview_title">Vista previa para clientes</string>
     <string name="web_orders_preview_subtitle">Así verá cada producto quien abra tu enlace:</string>
     <string name="web_orders_preview_empty">Aún no tienes productos registrados. Agrega productos en la pestaña Productos para publicarlos.</string>
+    <string name="notification_channel_web_orders_name">Pedidos web</string>
+    <string name="notification_channel_web_orders_desc">Notificaciones cuando un cliente envía un pedido desde tu tienda web</string>
+    <string name="web_orders_notifications_active">Notificaciones activas: recibirás alerta en tiempo real al llegar pedidos web (y revisión periódica en segundo plano).</string>
+    <string name="web_orders_notifications_inactive">Activa las notificaciones para enterarte al instante cuando un cliente envíe un pedido web y ver si es Delivery y su pago.</string>
+    <string name="web_orders_notifications_enable_btn">Activar notificaciones</string>
 </resources>

@@ -62,6 +62,8 @@ import com.example.R
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
 import com.example.data.local.ProductoEntity
+import com.example.data.repository.MetodosCobroConfig
+import com.example.data.repository.defaultMetodosCobroConfig
 import com.example.ui.PedidosSubVista
 import com.example.ui.WebStoreUiState
 import com.example.ui.components.PedidoPendienteCard
@@ -83,6 +85,9 @@ fun PedidosScreen(
     pedidosPendientes: List<PedidoEntity>,
     todosLosItems: List<PedidoItemEntity>,
     moneda: String,
+    metodosCobro: MetodosCobroConfig = defaultMetodosCobroConfig(),
+    tieneUbicacionTaller: Boolean = false,
+    direccionTaller: String = "",
     esModoInvitado: Boolean,
     webStoreState: WebStoreUiState,
     onCrearPedido: (String, String, List<Pair<ProductoEntity, Int>>) -> Unit,
@@ -100,6 +105,9 @@ fun PedidosScreen(
     onAcortarEnlaceWeb: () -> Unit,
     onUsarEnlaceCompleto: () -> Unit,
     onIniciarSesionGoogle: () -> Unit,
+    onAbrirConfigCobros: () -> Unit = {},
+    notificacionesActivas: Boolean = true,
+    onActivarNotificaciones: () -> Unit = {},
     onMensajeInfo: (String) -> Unit,
     onErrorLocal: (String) -> Unit
 ) {
@@ -149,6 +157,9 @@ fun PedidosScreen(
                 nombreTaller = nombreTaller,
                 productos = productos,
                 moneda = moneda,
+                metodosCobro = metodosCobro,
+                tieneUbicacionTaller = tieneUbicacionTaller,
+                direccionTaller = direccionTaller,
                 webStoreState = webStoreState,
                 onToggleCatalogoWeb = onToggleCatalogoWeb,
                 onPublicarCatalogoAhora = onPublicarCatalogoAhora,
@@ -157,6 +168,9 @@ fun PedidosScreen(
                 onAcortarEnlaceWeb = onAcortarEnlaceWeb,
                 onUsarEnlaceCompleto = onUsarEnlaceCompleto,
                 onIniciarSesionGoogle = onIniciarSesionGoogle,
+                onAbrirConfigCobros = onAbrirConfigCobros,
+                notificacionesActivas = notificacionesActivas,
+                onActivarNotificaciones = onActivarNotificaciones,
                 onMensajeInfo = onMensajeInfo,
                 onErrorLocal = onErrorLocal,
                 onVolverAMenu = { onCambiarSubVista(PedidosSubVista.MENU) }
