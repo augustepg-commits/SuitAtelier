@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +43,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.MaterialEntity
+import com.example.ui.components.SelectorTipoUnidadMaterial
+import com.example.ui.components.rememberImageSourcePicker
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusWarningAmber
 import com.example.ui.theme.StatusWarningAmberContainer
@@ -61,17 +60,14 @@ fun InventarioScreen(
     onAbrirEditar: (MaterialEntity) -> Unit
 ) {
     var nombre by remember { mutableStateOf("") }
+    var unidadSeleccionada by remember { mutableStateOf("m") }
     var unidadCantidadTexto by remember { mutableStateOf("") }
     var costoTexto by remember { mutableStateOf("") }
     var imagenUriSeleccionada by remember { mutableStateOf<Uri?>(null) }
     var avisoForm by remember { mutableStateOf<String?>(null) }
 
-    val selectorImagenLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            imagenUriSeleccionada = uri
-        }
+    val imageSourcePicker = rememberImageSourcePicker { uri ->
+        imagenUriSeleccionada = uri
     }
 
     val materialesBajos = materiales.count { it.cantidadDisponible <= 2.0 }
@@ -259,6 +255,13 @@ fun InventarioScreen(
                     .testTag("new_material_name_input")
             )
 
+            SelectorTipoUnidadMaterial(
+                unidadSeleccionada = unidadSeleccionada,
+                onSeleccionarUnidad = { unidadSeleccionada = it },
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "new_material_unit_type_button"
+            )
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -266,9 +269,17 @@ fun InventarioScreen(
                 OutlinedTextField(
                     value = unidadCantidadTexto,
                     onValueChange = { unidadCantidadTexto = it },
-                    label = { Text("Unidad (m)") },
-                    placeholder = { Text("Ej. 10") },
-                    suffix = { Text("m") },
+                    label = { Text("Cantidad ($unidadSeleccionada)") },
+                    placeholder = {
+                        Text(
+                            if (unidadSeleccionada == "m" || unidadSeleccionada == "cm" || unidadSeleccionada == "yd") {
+                                "Ej. 10"
+                            } else {
+                                "Ej. 20"
+                            }
+                        )
+                    },
+                    suffix = { Text(unidadSeleccionada) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
@@ -304,11 +315,7 @@ fun InventarioScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            selectorImagenLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
+                        onClick = { imageSourcePicker.abrirSelector() },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("pick_new_material_image_button")
@@ -355,13 +362,14 @@ fun InventarioScreen(
                     if (nombre.isBlank()) {
                         avisoForm = "Escribe el nombre del material."
                     } else if (cant == null || cant < 0.0) {
-                        avisoForm = "Escribe un número válido en unidad (m)."
+                        avisoForm = "Escribe un número válido en cantidad ($unidadSeleccionada)."
                     } else if (costo == null || costo < 0.0) {
                         avisoForm = "Escribe un costo unitario válido."
                     } else {
                         avisoForm = null
-                        onAgregarMaterial(nombre, "m", costo, cant, imagenUriSeleccionada)
+                        onAgregarMaterial(nombre, unidadSeleccionada, costo, cant, imagenUriSeleccionada)
                         nombre = ""
+                        unidadSeleccionada = "m"
                         unidadCantidadTexto = ""
                         costoTexto = ""
                         imagenUriSeleccionada = null

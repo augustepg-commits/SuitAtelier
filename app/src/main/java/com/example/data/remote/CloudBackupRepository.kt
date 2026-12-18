@@ -9,6 +9,7 @@ import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.data.repository.MetodosCobroSerializer
 import com.example.data.repository.TallerConfig
+import com.example.util.esDataUrlImagenValida
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -40,6 +41,7 @@ data class CloudBackupMeta(
     val materialesCount: Long = 0L,
     val productosCount: Long = 0L,
     val pedidosCount: Long = 0L,
+    val imagenesCount: Long? = null,
     val email: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -167,11 +169,14 @@ class CloudBackupRepository(
             // Materiales
             val matCol = userRef.collection(SUB_MATERIALES)
             val nextMaterialIds = mutableSetOf<String>()
+            var totalImagenesSubidas = 0
             for (m in validMateriales) {
                 val docId = "mat_${m.id}"
                 nextMaterialIds += docId
                 val ref = matCol.document(docId)
-                val mutableFields = mapOf<String, Any>(
+                val encodedImage = payload.materialImagesBase64[m.id]?.trim().orEmpty()
+                    .takeIf { esDataUrlImagenValida(it) }
+                val mutableFields = mutableMapOf<String, Any>(
                     "nombre" to sanitizeRequired(m.nombre, "Material", 200),
                     "unidad" to sanitizeRequired(m.unidad, "ud", 40),
                     "costoUnitario" to sanitizeNonNegDouble(m.costoUnitario),
@@ -179,16 +184,21 @@ class CloudBackupRepository(
                     "imagenPath" to sanitizeOptional(m.imagenPath, 500),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
+                if (m.imagenPath.isBlank()) {
+                    mutableFields["imagenDataUrl"] = ""
+                } else if (encodedImage != null) {
+                    mutableFields["imagenDataUrl"] = encodedImage
+                    totalImagenesSubidas++
+                }
                 if (docId in existingMaterialIds) {
                     ops += BatchOp.Update(ref, mutableFields)
                 } else {
-                    ops += BatchOp.Set(
-                        ref,
-                        mutableFields + mapOf(
-                            "localId" to m.id.toLong(),
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
-                    )
+                    if ("imagenDataUrl" !in mutableFields) {
+                        mutableFields["imagenDataUrl"] = ""
+                    }
+                    mutableFields["localId"] = m.id.toLong()
+                    mutableFields["createdAt"] = FieldValue.serverTimestamp()
+                    ops += BatchOp.Set(ref, mutableFields)
                 }
             }
             (existingMaterialIds - nextMaterialIds).forEach { staleId ->
@@ -202,23 +212,30 @@ class CloudBackupRepository(
                 val docId = "prod_${p.id}"
                 nextProductoIds += docId
                 val ref = prodCol.document(docId)
-                val mutableFields = mapOf<String, Any>(
+                val encodedImage = payload.productoImagesBase64[p.id]?.trim().orEmpty()
+                    .takeIf { esDataUrlImagenValida(it) }
+                val mutableFields = mutableMapOf<String, Any>(
                     "nombre" to sanitizeRequired(p.nombre, "Producto", 200),
                     "genero" to sanitizeOptional(p.genero, 60),
                     "precioVenta" to sanitizeNonNegDouble(p.precioVenta),
                     "imagenPath" to sanitizeOptional(p.imagenPath, 500),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
+                if (p.imagenPath.isBlank()) {
+                    mutableFields["imagenDataUrl"] = ""
+                } else if (encodedImage != null) {
+                    mutableFields["imagenDataUrl"] = encodedImage
+                    totalImagenesSubidas++
+                }
                 if (docId in existingProductoIds) {
                     ops += BatchOp.Update(ref, mutableFields)
                 } else {
-                    ops += BatchOp.Set(
-                        ref,
-                        mutableFields + mapOf(
-                            "localId" to p.id.toLong(),
-                            "createdAt" to FieldValue.serverTimestamp()
-                        )
-                    )
+                    if ("imagenDataUrl" !in mutableFields) {
+                        mutableFields["imagenDataUrl"] = ""
+                    }
+                    mutableFields["localId"] = p.id.toLong()
+                    mutableFields["createdAt"] = FieldValue.serverTimestamp()
+                    ops += BatchOp.Set(ref, mutableFields)
                 }
             }
             (existingProductoIds - nextProductoIds).forEach { staleId ->
@@ -351,6 +368,7 @@ class CloudBackupRepository(
                 "materialesCount" to validMateriales.size.toLong(),
                 "productosCount" to validProductos.size.toLong(),
                 "pedidosCount" to validPedidos.size.toLong(),
+                "imagenesCount" to totalImagenesSubidas.toLong(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (!metodosCobroJson.isNullOrBlank()) {
@@ -378,7 +396,7 @@ class CloudBackupRepository(
             }
 
             activeOp = OperationType.WRITE
-            for (chunk in ops.chunked(MAX_BATCH_OPS)) {
+            for (chunk in chunkOpsByCountAndSize(ops)) {
                 val batch = db.batch()
                 activePath = chunk.firstOrNull()?.let { op ->
                     when (op) {
@@ -449,9 +467,14 @@ class CloudBackupRepository(
 
             activeOp = OperationType.LIST
             activePath = "${userRef.path}/$SUB_MATERIALES"
+            val materialImages = mutableMapOf<Int, String>()
             val materiales = userRef.collection(SUB_MATERIALES).get().await().documents.mapNotNull { doc ->
                 val localId = doc.readInt("localId") ?: return@mapNotNull null
                 if (localId <= 0) return@mapNotNull null
+                val imgDataUrl = doc.getString("imagenDataUrl")?.trim().orEmpty()
+                if (imgDataUrl.isNotEmpty() && esDataUrlImagenValida(imgDataUrl)) {
+                    materialImages[localId] = imgDataUrl
+                }
                 MaterialEntity(
                     id = localId,
                     nombre = doc.getString("nombre")?.takeIf { it.isNotBlank() } ?: "Material",
@@ -463,9 +486,14 @@ class CloudBackupRepository(
             }
 
             activePath = "${userRef.path}/$SUB_PRODUCTOS"
+            val productoImages = mutableMapOf<Int, String>()
             val productos = userRef.collection(SUB_PRODUCTOS).get().await().documents.mapNotNull { doc ->
                 val localId = doc.readInt("localId") ?: return@mapNotNull null
                 if (localId <= 0) return@mapNotNull null
+                val imgDataUrl = doc.getString("imagenDataUrl")?.trim().orEmpty()
+                if (imgDataUrl.isNotEmpty() && esDataUrlImagenValida(imgDataUrl)) {
+                    productoImages[localId] = imgDataUrl
+                }
                 ProductoEntity(
                     id = localId,
                     nombre = doc.getString("nombre")?.takeIf { it.isNotBlank() } ?: "Producto",
@@ -544,7 +572,9 @@ class CloudBackupRepository(
                     recetas = recetas,
                     pedidos = pedidos,
                     pedidoItems = pedidoItems,
-                    metodosCobro = metodosCobro
+                    metodosCobro = metodosCobro,
+                    materialImagesBase64 = materialImages,
+                    productoImagesBase64 = productoImages
                 )
             )
         } catch (e: CancellationException) {
@@ -591,6 +621,47 @@ class CloudBackupRepository(
     private fun sanitizeMillis(value: Long): Long =
         value.coerceIn(0L, 9_999_999_999_999L)
 
+    private fun estimateOpBytes(op: BatchOp): Int {
+        val data = when (op) {
+            is BatchOp.Set -> op.data
+            is BatchOp.Update -> op.data
+            is BatchOp.Delete -> return 128
+        }
+        var total = 256
+        for ((k, v) in data) {
+            total += k.length
+            total += when (v) {
+                is String -> v.length
+                is Number, is Boolean -> 16
+                else -> 64
+            }
+        }
+        return total
+    }
+
+    private fun chunkOpsByCountAndSize(ops: List<BatchOp>): List<List<BatchOp>> {
+        if (ops.isEmpty()) return emptyList()
+        val chunks = mutableListOf<List<BatchOp>>()
+        var current = mutableListOf<BatchOp>()
+        var currentBytes = 0
+        for (op in ops) {
+            val opBytes = estimateOpBytes(op)
+            if (current.isNotEmpty() &&
+                (current.size >= MAX_BATCH_OPS || currentBytes + opBytes > MAX_BATCH_BYTES)
+            ) {
+                chunks += current
+                current = mutableListOf()
+                currentBytes = 0
+            }
+            current += op
+            currentBytes += opBytes
+        }
+        if (current.isNotEmpty()) {
+            chunks += current
+        }
+        return chunks
+    }
+
     companion object {
         private const val COLLECTION_USERS = "users"
         private const val SUB_MATERIALES = "materiales"
@@ -599,6 +670,7 @@ class CloudBackupRepository(
         private const val SUB_PEDIDOS = "pedidos"
         private const val SUB_PEDIDO_ITEMS = "pedido_items"
         private const val MAX_BATCH_OPS = 450
+        private const val MAX_BATCH_BYTES = 4_000_000
         private const val DEFAULT_TALLER_NAME = "SuiteAtelier"
         private const val DEFAULT_CURRENCY = "$"
     }

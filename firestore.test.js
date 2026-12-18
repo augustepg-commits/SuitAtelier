@@ -731,4 +731,80 @@ test("Workshop origin ubicacionTaller, Delivery route fields, and Envío naciona
   }
 });
 
+test("Cloud backup supports optional imagenesCount and validated imagenDataUrl for materials and products", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const ts = pastDate(5000);
+  const updated = pastDate(1000);
+
+  // User metadata with imagenesCount
+  await assertSucceeds(
+    alice.doc(`users/${ALICE_UID}`).set({
+      ...validUserMeta(ALICE_UID, ts),
+      imagenesCount: 2,
+    })
+  );
+  await assertSucceeds(
+    alice.doc(`users/${ALICE_UID}`).update({
+      imagenesCount: 5,
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    alice.doc(`users/${ALICE_UID}`).update({
+      imagenesCount: -1,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Material with valid JPEG data URL (realistic ~200k base64 length)
+  const validLargeJpeg = `data:image/jpeg;base64,${"A".repeat(200000)}`;
+  const validWebp = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+  const matRef = alice.doc(`users/${ALICE_UID}/materiales/mat_img_1`);
+  await assertSucceeds(
+    matRef.set({
+      ...validMaterial(10, ts),
+      imagenDataUrl: validLargeJpeg,
+    })
+  );
+  await assertSucceeds(
+    matRef.update({
+      imagenDataUrl: "",
+      updatedAt: updated,
+    })
+  );
+  await assertFails(
+    matRef.update({
+      imagenDataUrl: "data:image/svg+xml;base64,PHN2Zz4=",
+      updatedAt: pastDate(500),
+    })
+  );
+  await assertFails(
+    matRef.update({
+      imagenDataUrl: `data:image/jpeg;base64,${"A".repeat(280100)}`,
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Product with valid WebP data URL and invalid non-base64 rejection
+  const prodRef = alice.doc(`users/${ALICE_UID}/productos/prod_img_1`);
+  await assertSucceeds(
+    prodRef.set({
+      ...validProducto(10, ts),
+      imagenDataUrl: validWebp,
+    })
+  );
+  await assertFails(
+    prodRef.update({
+      imagenDataUrl: "https://example.com/image.png",
+      updatedAt: pastDate(500),
+    })
+  );
+
+  // Cross-user cannot read or write backed-up images
+  const bob = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(bob.doc(`users/${ALICE_UID}/productos/prod_img_1`).get());
+  await assertFails(bob.doc(`users/${ALICE_UID}/materiales/mat_img_1`).get());
+});
+
+
 

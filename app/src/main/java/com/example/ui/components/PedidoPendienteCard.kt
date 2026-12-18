@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Paid
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Storefront
@@ -68,6 +70,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.PedidoEntity
+import com.example.data.local.PedidoItemEntity
+import com.example.ui.theme.PendingOrderDarkAccents
+import com.example.ui.theme.PendingOrderLightAccents
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
 import com.example.ui.theme.StatusReadyGreen
@@ -77,10 +82,12 @@ import com.example.ui.theme.StatusWarningAmberContainer
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
 import com.example.util.parsearDecimal
+import kotlin.math.abs
 
 @Composable
 fun PedidoPendienteCard(
     pedido: PedidoEntity,
+    itemsPedido: List<PedidoItemEntity>,
     resumenCantidad: Int,
     moneda: String,
     onCambiarEstado: (PedidoEntity, Boolean, Boolean) -> Unit,
@@ -91,11 +98,14 @@ fun PedidoPendienteCard(
     onAbrirNotas: (PedidoEntity) -> Unit,
     onEnviarWhatsApp: (PedidoEntity) -> Unit
 ) {
+    val paletteList = if (isSystemInDarkTheme()) PendingOrderDarkAccents else PendingOrderLightAccents
+    val cardAccent = paletteList[abs(pedido.numeroPedido) % paletteList.size]
+
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 4.dp,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.outline),
+        border = BorderStroke(2.dp, cardAccent.border),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("pending_order_card_${pedido.numeroPedido}")
@@ -105,11 +115,18 @@ fun PedidoPendienteCard(
                 .fillMaxWidth()
                 .clickable { onVerDetalle(pedido) }
         ) {
-            // Encabezado sólido con color de acento para distinguir cada pedido
+            // Franja superior de color distintivo para identificar rápido cada pedido
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .background(cardAccent.accent)
+            )
+            // Encabezado sólido con color de acento propio por pedido
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f))
+                    .background(cardAccent.headerBg)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -120,14 +137,14 @@ fun PedidoPendienteCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primary,
+                        color = cardAccent.accent,
                         shape = MaterialTheme.shapes.extraSmall
                     ) {
                         Text(
                             text = "#${pedido.numeroPedido}",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = Color.White,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                         )
                     }
@@ -135,25 +152,30 @@ fun PedidoPendienteCard(
                         text = "$moneda${formatearNumero(pedido.totalVenta)}",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = cardAccent.onHeader
                     )
                 }
 
                 OutlinedButton(
                     onClick = { onEditarPedido(pedido) },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                    border = BorderStroke(1.2.dp, cardAccent.accent.copy(alpha = 0.65f)),
                     modifier = Modifier
                         .heightIn(min = 48.dp)
                         .testTag("edit_order_button_${pedido.numeroPedido}")
                 ) {
-                    Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = cardAccent.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Spacer(Modifier.width(4.dp))
-                    Text("Editar")
+                    Text("Editar", color = cardAccent.onHeader)
                 }
             }
 
-            HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 1.dp, color = cardAccent.border.copy(alpha = 0.6f))
 
             Column(
                 modifier = Modifier
@@ -164,7 +186,8 @@ fun PedidoPendienteCard(
                 Text(
                     text = "${pedido.clienteNombre} • ${pedido.clienteTelefono}",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold,
+                    color = cardAccent.onHeader
                 )
 
                 val esDelivery = pedido.notas.contains("Delivery", ignoreCase = true)
@@ -356,13 +379,90 @@ fun PedidoPendienteCard(
                     }
                 }
 
+                if (itemsPedido.isNotEmpty()) {
+                    Surface(
+                        color = cardAccent.itemBg,
+                        shape = MaterialTheme.shapes.small,
+                        border = BorderStroke(1.dp, cardAccent.border.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pending_order_items_box_${pedido.numeroPedido}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = cardAccent.accent,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Qué pidió ($resumenCantidad pza.):",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cardAccent.accent
+                                )
+                            }
+                            for (item in itemsPedido) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Surface(
+                                            color = cardAccent.accent.copy(alpha = 0.14f),
+                                            shape = MaterialTheme.shapes.extraSmall
+                                        ) {
+                                            Text(
+                                                text = "${item.cantidad}×",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = cardAccent.accent,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = item.nombreProducto,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = "$moneda${formatearNumero(item.precioUnitario * item.cantidad)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Text(
-                    text = "${formatearFecha(pedido.fechaCreacionMillis)} • $resumenCantidad ítem(s) (toca para detalle)",
+                    text = "${formatearFecha(pedido.fechaCreacionMillis)} • $resumenCantidad ítem(s) (toca para más detalle)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = cardAccent.border.copy(alpha = 0.4f))
 
             Text(
                 text = "Estado del pedido",

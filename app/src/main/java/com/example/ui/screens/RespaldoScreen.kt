@@ -208,9 +208,11 @@ fun RespaldoScreen(
 
             val textoEstadoNube = when {
                 cloudState.sincronizandoNube -> "Sincronizando con tu cuenta de Google…"
-                cloudState.ultimoRespaldoNubeMillis != null ->
+                cloudState.ultimoRespaldoNubeMillis != null -> {
+                    val fotosTexto = cloudState.conteoNubeImagenes?.let { ", $it fotos" }.orEmpty()
                     "Último respaldo: ${formatearFecha(cloudState.ultimoRespaldoNubeMillis)} " +
-                        "(${cloudState.conteoNubeMateriales} mat., ${cloudState.conteoNubeProductos} prod., ${cloudState.conteoNubePedidos} ped.)"
+                        "(${cloudState.conteoNubeMateriales} mat., ${cloudState.conteoNubeProductos} prod., ${cloudState.conteoNubePedidos} ped.$fotosTexto)"
+                }
                 else -> "Aún no hay un respaldo guardado en tu cuenta de Google."
             }
             Text(
@@ -246,7 +248,7 @@ fun RespaldoScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Sube tus datos de texto y cuentas al hacer cambios.",
+                        text = "Sube tus datos, cuentas e imágenes al hacer cambios.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -289,7 +291,7 @@ fun RespaldoScreen(
             }
 
             Text(
-                text = "Nota: las fotos de productos y materiales se guardan únicamente en la memoria de tu teléfono.",
+                text = "Las fotos de productos y materiales ahora también se respaldan automáticamente en tu cuenta de Google.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -340,7 +342,7 @@ fun RespaldoScreen(
             }
 
             Text(
-                text = "Tu respaldo incluye inventario, productos con sus recetas, pedidos pendientes, ventas concretadas y ajustes del taller.",
+                text = "Tu respaldo incluye inventario, productos con sus recetas, imágenes, pedidos pendientes, ventas concretadas y ajustes del taller.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -390,7 +392,7 @@ fun RespaldoScreen(
             }
 
             Text(
-                text = "Genera un archivo .json y elige guardarlo en la memoria de tu teléfono (Descargas) o directamente en Google Drive para tener una copia segura o pasar tus datos a otro celular.",
+                text = "Genera un archivo .json con tus datos e imágenes y elige guardarlo en tu teléfono o directamente en Google Drive para pasar tu taller a otro celular.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -539,6 +541,7 @@ fun RespaldoScreen(
                     Text("• Materiales: ${respaldoPendienteConfirmar.materiales.size}")
                     Text("• Productos y recetas: ${respaldoPendienteConfirmar.productos.size}")
                     Text("• Pedidos totales: ${respaldoPendienteConfirmar.pedidos.size}")
+                    Text("• Imágenes guardadas: ${respaldoPendienteConfirmar.totalImagenesRespaldadas}")
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
                         text = "Al restaurar, se reemplazarán los datos actuales de este dispositivo por los del respaldo seleccionado.",

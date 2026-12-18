@@ -20,8 +20,14 @@ data class TallerBackupPayload(
     val recetas: List<RecetaItemEntity>,
     val pedidos: List<PedidoEntity>,
     val pedidoItems: List<PedidoItemEntity>,
-    val metodosCobro: MetodosCobroConfig? = null
-)
+    val metodosCobro: MetodosCobroConfig? = null,
+    val materialImagesBase64: Map<Int, String> = emptyMap(),
+    val productoImagesBase64: Map<Int, String> = emptyMap()
+) {
+    val totalImagenesRespaldadas: Int
+        get() = materialImagesBase64.count { it.value.isNotBlank() } +
+            productoImagesBase64.count { it.value.isNotBlank() }
+}
 
 object TallerBackupSerializer {
     private const val BACKUP_FORMAT_TAG = "taller_sastre_giulia_backup"
@@ -52,6 +58,10 @@ object TallerBackupSerializer {
                         put("costoUnitario", m.costoUnitario)
                         put("cantidadDisponible", m.cantidadDisponible)
                         put("imagenPath", m.imagenPath)
+                        val dataUrl = payload.materialImagesBase64[m.id]?.trim().orEmpty()
+                        if (dataUrl.isNotEmpty()) {
+                            put("imagenDataUrl", dataUrl)
+                        }
                     })
                 }
             })
@@ -63,6 +73,10 @@ object TallerBackupSerializer {
                         put("genero", p.genero)
                         put("precioVenta", p.precioVenta)
                         put("imagenPath", p.imagenPath)
+                        val dataUrl = payload.productoImagesBase64[p.id]?.trim().orEmpty()
+                        if (dataUrl.isNotEmpty()) {
+                            put("imagenDataUrl", dataUrl)
+                        }
                     })
                 }
             })
@@ -144,13 +158,19 @@ object TallerBackupSerializer {
                 direccionTaller = configObj?.optString("direccionTaller", "").orEmpty().trim().take(240)
             )
 
+            val materialImages = mutableMapOf<Int, String>()
             val materialesArr = root.getJSONArray("materiales")
             val materiales = buildList {
                 for (i in 0 until materialesArr.length()) {
                     val o = materialesArr.getJSONObject(i)
+                    val matId = o.getInt("id")
+                    val imgDataUrl = o.optString("imagenDataUrl", "").trim()
+                    if (imgDataUrl.isNotEmpty()) {
+                        materialImages[matId] = imgDataUrl
+                    }
                     add(
                         MaterialEntity(
-                            id = o.getInt("id"),
+                            id = matId,
                             nombre = o.getString("nombre"),
                             unidad = o.getString("unidad"),
                             costoUnitario = o.getDouble("costoUnitario"),
@@ -161,13 +181,19 @@ object TallerBackupSerializer {
                 }
             }
 
+            val productoImages = mutableMapOf<Int, String>()
             val productosArr = root.getJSONArray("productos")
             val productos = buildList {
                 for (i in 0 until productosArr.length()) {
                     val o = productosArr.getJSONObject(i)
+                    val prodId = o.getInt("id")
+                    val imgDataUrl = o.optString("imagenDataUrl", "").trim()
+                    if (imgDataUrl.isNotEmpty()) {
+                        productoImages[prodId] = imgDataUrl
+                    }
                     add(
                         ProductoEntity(
-                            id = o.getInt("id"),
+                            id = prodId,
                             nombre = o.getString("nombre"),
                             genero = o.getString("genero"),
                             precioVenta = o.getDouble("precioVenta"),
@@ -265,7 +291,9 @@ object TallerBackupSerializer {
                 recetas = recetas,
                 pedidos = pedidos,
                 pedidoItems = pedidoItems,
-                metodosCobro = metodosCobro
+                metodosCobro = metodosCobro,
+                materialImagesBase64 = materialImages,
+                productoImagesBase64 = productoImages
             )
         }
     }

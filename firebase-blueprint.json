@@ -42,6 +42,10 @@
           "type": "string",
           "description": "Optional JSON-serialized workshop origin coordinates and address for Delivery routing."
         },
+        "imagenesCount": {
+          "type": "integer",
+          "description": "Optional total number of product and material images backed up to the cloud."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -91,7 +95,11 @@
         },
         "imagenPath": {
           "type": "string",
-          "description": "Optional on-device image path reference (image bytes are not stored in Firestore)."
+          "description": "Optional on-device image path reference."
+        },
+        "imagenDataUrl": {
+          "type": "string",
+          "description": "Optional compressed JPEG/PNG/WebP data URI containing the backed-up material image."
         },
         "createdAt": {
           "type": "string",
@@ -138,7 +146,11 @@
         },
         "imagenPath": {
           "type": "string",
-          "description": "Optional on-device image path reference (image bytes are not stored in Firestore)."
+          "description": "Optional on-device image path reference."
+        },
+        "imagenDataUrl": {
+          "type": "string",
+          "description": "Optional compressed JPEG/PNG/WebP data URI containing the backed-up product image."
         },
         "createdAt": {
           "type": "string",

@@ -251,6 +251,167 @@ suspend fun codificarMiniaturaWebBase64(imagenPath: String): String = withContex
     }.getOrDefault("")
 }
 
+private const val MAX_BACKUP_IMAGE_BASE64_CHARS = 240_000
+private val BACKUP_DATA_URL_REGEX = Regex("^data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$")
+
+fun esDataUrlImagenValida(dataUrl: String): Boolean {
+    if (dataUrl.isBlank() || dataUrl.length > MAX_BACKUP_IMAGE_BASE64_CHARS + 64) return false
+    return BACKUP_DATA_URL_REGEX.matches(dataUrl.trim())
+}
+
+private fun tienePixelesTransparentes(bitmap: Bitmap): Boolean {
+    if (!bitmap.hasAlpha() || bitmap.width <= 0 || bitmap.height <= 0) return false
+    return runCatching {
+        val stepX = (bitmap.width / 16).coerceAtLeast(1)
+        val stepY = (bitmap.height / 16).coerceAtLeast(1)
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                if ((bitmap.getPixel(x, y) ushr 24) < 250) {
+                    return@runCatching true
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        false
+    }.getOrDefault(false)
+}
+
+suspend fun codificarImagenRespaldoDataUrl(imagenPath: String): String = withContext(Dispatchers.IO) {
+    if (imagenPath.isBlank()) return@withContext ""
+    runCatching {
+        val file = File(imagenPath)
+        if (!file.exists() || !file.isFile) return@runCatching ""
+
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(imagenPath, boundsOpts)
+        val rawMax = max(boundsOpts.outWidth, boundsOpts.outHeight)
+        if (rawMax <= 0) return@runCatching ""
+
+        var sampleSize = 1
+        while (rawMax / (sampleSize * 2) >= 512) {
+            sampleSize *= 2
+        }
+
+        val decoded = BitmapFactory.decodeFile(
+            imagenPath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+        ) ?: return@runCatching ""
+
+        val hasTransparency = tienePixelesTransparentes(decoded)
+
+        fun encodeWithOptions(source: Bitmap, maxDim: Int, quality: Int, preferWebp: Boolean): String {
+            val longest = max(source.width, source.height).coerceAtLeast(1)
+            val scaled = if (longest > maxDim) {
+                val scale = maxDim.toFloat() / longest.toFloat()
+                Bitmap.createScaledBitmap(
+                    source,
+                    (source.width * scale).toInt().coerceAtLeast(1),
+                    (source.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                source
+            }
+            try {
+                val baos = ByteArrayOutputStream()
+                val mime: String
+                if (preferWebp) {
+                    @Suppress("DEPRECATION")
+                    val webpFormat = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Bitmap.CompressFormat.WEBP_LOSSY
+                    } else {
+                        Bitmap.CompressFormat.WEBP
+                    }
+                    scaled.compress(webpFormat, quality, baos)
+                    mime = "webp"
+                } else {
+                    val whiteCanvasBmp = Bitmap.createBitmap(
+                        scaled.width,
+                        scaled.height,
+                        Bitmap.Config.ARGB_8888
+                    )
+                    try {
+                        Canvas(whiteCanvasBmp).apply {
+                            drawColor(AndroidColor.WHITE)
+                            drawBitmap(scaled, 0f, 0f, null)
+                        }
+                        whiteCanvasBmp.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                    } finally {
+                        if (!whiteCanvasBmp.isRecycled) {
+                            whiteCanvasBmp.recycle()
+                        }
+                    }
+                    mime = "jpeg"
+                }
+                val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                return if (b64.isNotEmpty() && b64.length <= MAX_BACKUP_IMAGE_BASE64_CHARS) {
+                    "data:image/$mime;base64,$b64"
+                } else {
+                    ""
+                }
+            } finally {
+                if (scaled !== source && !scaled.isRecycled) {
+                    scaled.recycle()
+                }
+            }
+        }
+
+        try {
+            val attempts = listOf(
+                Triple(512, 82, hasTransparency),
+                Triple(420, 74, hasTransparency),
+                Triple(320, 66, hasTransparency),
+                Triple(280, 62, false),
+                Triple(200, 56, false)
+            )
+            for ((dim, quality, preferWebp) in attempts) {
+                val encoded = encodeWithOptions(decoded, dim, quality, preferWebp)
+                if (encoded.isNotEmpty()) {
+                    return@runCatching encoded
+                }
+            }
+            ""
+        } finally {
+            if (!decoded.isRecycled) {
+                decoded.recycle()
+            }
+        }
+    }.getOrDefault("")
+}
+
+suspend fun guardarImagenRespaldoLocal(context: Context, dataUrl: String): String? = withContext(Dispatchers.IO) {
+    val trimmed = dataUrl.trim()
+    val match = BACKUP_DATA_URL_REGEX.matchEntire(trimmed) ?: return@withContext null
+    runCatching {
+        val rawBase64 = match.groupValues[2]
+        val bytes = Base64.decode(rawBase64, Base64.DEFAULT)
+        if (bytes.isEmpty()) return@runCatching null
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+        try {
+            val dir = File(context.filesDir, "product_images").apply { mkdirs() }
+            val dest = File(dir, "img_${UUID.randomUUID()}.png")
+            FileOutputStream(dest).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.flush()
+            }
+            ProductImageCache.cache.put(dest.absolutePath, bitmap.asImageBitmap())
+            dest.absolutePath
+        } catch (e: Exception) {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+            throw e
+        }
+    }.getOrNull()
+}
+
+
 @Composable
 fun ProductoMiniatura(
     imagenPath: String,

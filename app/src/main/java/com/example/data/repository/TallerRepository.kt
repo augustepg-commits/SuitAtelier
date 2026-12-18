@@ -26,6 +26,8 @@ import java.util.Date
 import java.util.Locale
 
 import com.example.util.WorkshopLocationHelper
+import com.example.util.codificarImagenRespaldoDataUrl
+import com.example.util.guardarImagenRespaldoLocal
 
 data class TallerConfig(
     val nombreTaller: String,
@@ -376,16 +378,40 @@ class TallerRepository(context: Context) {
 
     // --- Respaldo y Restauración ---
     suspend fun construirRespaldoActual(): TallerBackupPayload = withContext(Dispatchers.IO) {
+        val materiales = dao.obtenerMaterialesAhora()
+        val productos = dao.obtenerProductosAhora()
+        val materialImages = buildMap<Int, String> {
+            for (m in materiales) {
+                if (m.imagenPath.isNotBlank()) {
+                    val encoded = codificarImagenRespaldoDataUrl(m.imagenPath)
+                    if (encoded.isNotBlank()) {
+                        put(m.id, encoded)
+                    }
+                }
+            }
+        }
+        val productoImages = buildMap<Int, String> {
+            for (p in productos) {
+                if (p.imagenPath.isNotBlank()) {
+                    val encoded = codificarImagenRespaldoDataUrl(p.imagenPath)
+                    if (encoded.isNotBlank()) {
+                        put(p.id, encoded)
+                    }
+                }
+            }
+        }
         TallerBackupPayload(
             version = 1,
             fechaExportacionMillis = System.currentTimeMillis(),
             config = _config.value,
-            materiales = dao.obtenerMaterialesAhora(),
-            productos = dao.obtenerProductosAhora(),
+            materiales = materiales,
+            productos = productos,
             recetas = dao.obtenerTodasLasRecetasAhora(),
             pedidos = dao.obtenerTodosLosPedidosAhora(),
             pedidoItems = dao.obtenerTodosLosItemsAhora(),
-            metodosCobro = _metodosCobro.value
+            metodosCobro = _metodosCobro.value,
+            materialImagesBase64 = materialImages,
+            productoImagesBase64 = productoImages
         )
     }
 
@@ -429,9 +455,33 @@ class TallerRepository(context: Context) {
 
     suspend fun restaurarRespaldo(payload: TallerBackupPayload): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            val materialesConImagenes = payload.materiales.map { m ->
+                val dataUrl = payload.materialImagesBase64[m.id]?.trim().orEmpty()
+                val rutaResuelta = when {
+                    dataUrl.isNotEmpty() -> {
+                        guardarImagenRespaldoLocal(appContext, dataUrl)
+                            ?: m.imagenPath.takeIf { it.isNotBlank() && File(it).exists() }.orEmpty()
+                    }
+                    m.imagenPath.isNotBlank() && File(m.imagenPath).exists() -> m.imagenPath
+                    else -> ""
+                }
+                if (rutaResuelta == m.imagenPath) m else m.copy(imagenPath = rutaResuelta)
+            }
+            val productosConImagenes = payload.productos.map { p ->
+                val dataUrl = payload.productoImagesBase64[p.id]?.trim().orEmpty()
+                val rutaResuelta = when {
+                    dataUrl.isNotEmpty() -> {
+                        guardarImagenRespaldoLocal(appContext, dataUrl)
+                            ?: p.imagenPath.takeIf { it.isNotBlank() && File(it).exists() }.orEmpty()
+                    }
+                    p.imagenPath.isNotBlank() && File(p.imagenPath).exists() -> p.imagenPath
+                    else -> ""
+                }
+                if (rutaResuelta == p.imagenPath) p else p.copy(imagenPath = rutaResuelta)
+            }
             dao.restaurarRespaldoCompleto(
-                materiales = payload.materiales,
-                productos = payload.productos,
+                materiales = materialesConImagenes,
+                productos = productosConImagenes,
                 recetas = payload.recetas,
                 pedidos = payload.pedidos,
                 pedidoItems = payload.pedidoItems

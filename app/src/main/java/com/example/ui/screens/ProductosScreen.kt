@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -51,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.MaterialEntity
 import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
+import com.example.ui.components.rememberImageSourcePicker
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusReadyGreen
 import com.example.util.ProductoMiniatura
@@ -74,12 +72,8 @@ fun ProductosScreen(
     val cantidadesPorMaterial = remember(materiales.size) { mutableStateMapOf<Int, String>() }
     var avisoProd by remember { mutableStateOf<String?>(null) }
 
-    val selectorImagenLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            imagenUriSeleccionada = uri
-        }
+    val imageSourcePicker = rememberImageSourcePicker { uri ->
+        imagenUriSeleccionada = uri
     }
 
     val materialesPorId = remember(materiales) { materiales.associateBy { it.id } }
@@ -306,11 +300,7 @@ fun ProductosScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     OutlinedButton(
-                        onClick = {
-                            selectorImagenLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
+                        onClick = { imageSourcePicker.abrirSelector() },
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("pick_new_product_image_button")

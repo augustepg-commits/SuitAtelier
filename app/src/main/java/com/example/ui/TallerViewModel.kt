@@ -1007,7 +1007,7 @@ class TallerViewModel(
                 controlState.update {
                     it.copy(
                         ocupadoRespaldo = false,
-                        mensajeEstado = "Respaldo exportado (${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos).",
+                        mensajeEstado = "Respaldo exportado (${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos, ${payload.totalImagenesRespaldadas} imágenes).",
                         esErrorMensaje = false
                     )
                 }
@@ -1102,7 +1102,7 @@ class TallerViewModel(
                 controlState.update {
                     it.copy(
                         ocupadoRespaldo = false,
-                        mensajeEstado = "¡Respaldo restaurado! Se cargaron ${payload.materiales.size} materiales, ${payload.productos.size} productos y ${payload.pedidos.size} pedidos.",
+                        mensajeEstado = "¡Respaldo restaurado! Se cargaron ${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos y ${payload.totalImagenesRespaldadas} imágenes.",
                         esErrorMensaje = false
                     )
                 }

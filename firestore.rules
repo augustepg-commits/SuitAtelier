@@ -69,8 +69,16 @@ service cloud.firestore {
              isNonNegInt32(data.pedidosCount) &&
              (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
              (!('metodosCobroJson' in data) || (data.metodosCobroJson is string && data.metodosCobroJson.size() <= 30000)) &&
-             (!('ubicacionTallerJson' in data) || (data.ubicacionTallerJson is string && data.ubicacionTallerJson.size() <= 2000)) &&
-             isValidTimestamps(data);
+              (!('ubicacionTallerJson' in data) || (data.ubicacionTallerJson is string && data.ubicacionTallerJson.size() <= 2000)) &&
+              (!('imagenesCount' in data) || isNonNegInt32(data.imagenesCount)) &&
+              isValidTimestamps(data);
+    }
+
+    function isValidBackupImageDataUrl(url) {
+      return url is string &&
+             url.size() <= 280000 &&
+             (url == '' ||
+              url.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
     }
 
     function isValidMaterial(data) {
@@ -85,6 +93,7 @@ service cloud.firestore {
              isNonNegAmount(data.cantidadDisponible) &&
              data.imagenPath is string &&
              data.imagenPath.size() <= 500 &&
+             (!('imagenDataUrl' in data) || isValidBackupImageDataUrl(data.imagenDataUrl)) &&
              isValidTimestamps(data);
     }
 
@@ -98,6 +107,7 @@ service cloud.firestore {
              isNonNegAmount(data.precioVenta) &&
              data.imagenPath is string &&
              data.imagenPath.size() <= 500 &&
+             (!('imagenDataUrl' in data) || isValidBackupImageDataUrl(data.imagenDataUrl)) &&
              isValidTimestamps(data);
     }
 
@@ -340,6 +350,7 @@ service cloud.firestore {
                          'userId', 'nombreTaller', 'simboloMoneda',
                          'materialesCount', 'productosCount', 'pedidosCount',
                          'email', 'metodosCobroJson', 'ubicacionTallerJson',
+                         'imagenesCount',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserBackup(incoming(), userId);
@@ -349,6 +360,7 @@ service cloud.firestore {
                          'nombreTaller', 'simboloMoneda',
                          'materialesCount', 'productosCount', 'pedidosCount',
                          'email', 'metodosCobroJson', 'ubicacionTallerJson',
+                         'imagenesCount',
                          'updatedAt'
                        ]) &&
                        incoming().userId == existing().userId &&
@@ -369,6 +381,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'localId', 'nombre', 'unidad',
                            'costoUnitario', 'cantidadDisponible', 'imagenPath',
+                           'imagenDataUrl',
                            'createdAt', 'updatedAt'
                          ]) &&
                          isValidMaterial(incoming());
@@ -377,6 +390,7 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'nombre', 'unidad',
                            'costoUnitario', 'cantidadDisponible', 'imagenPath',
+                           'imagenDataUrl',
                            'updatedAt'
                          ]) &&
                          incoming().localId == existing().localId &&
@@ -398,6 +412,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'localId', 'nombre', 'genero',
                            'precioVenta', 'imagenPath',
+                           'imagenDataUrl',
                            'createdAt', 'updatedAt'
                          ]) &&
                          isValidProducto(incoming());
@@ -406,6 +421,7 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'nombre', 'genero',
                            'precioVenta', 'imagenPath',
+                           'imagenDataUrl',
                            'updatedAt'
                          ]) &&
                          incoming().localId == existing().localId &&

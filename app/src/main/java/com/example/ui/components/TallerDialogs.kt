@@ -1,9 +1,6 @@
 package com.example.ui.components
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -524,19 +521,16 @@ fun DialogoEditarMaterial(
     onEliminar: () -> Unit
 ) {
     var nombre by remember(material.id) { mutableStateOf(material.nombre) }
+    var unidadSeleccionada by remember(material.id) { mutableStateOf(material.unidad.ifBlank { "m" }) }
     var unidadCantidadTexto by remember(material.id) { mutableStateOf(formatearNumero(material.cantidadDisponible)) }
     var costoTexto by remember(material.id) { mutableStateOf(formatearNumero(material.costoUnitario)) }
     var nuevaImagenUri by remember(material.id) { mutableStateOf<Uri?>(null) }
     var quitarImagen by remember(material.id) { mutableStateOf(false) }
     var errorMsg by remember(material.id) { mutableStateOf<String?>(null) }
 
-    val selectorImagenLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            nuevaImagenUri = uri
-            quitarImagen = false
-        }
+    val imageSourcePicker = rememberImageSourcePicker { uri ->
+        nuevaImagenUri = uri
+        quitarImagen = false
     }
 
     AlertDialog(
@@ -559,11 +553,17 @@ fun DialogoEditarMaterial(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                SelectorTipoUnidadMaterial(
+                    unidadSeleccionada = unidadSeleccionada,
+                    onSeleccionarUnidad = { unidadSeleccionada = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "edit_material_unit_type_button"
+                )
                 OutlinedTextField(
                     value = unidadCantidadTexto,
                     onValueChange = { unidadCantidadTexto = it },
-                    label = { Text("Unidad (${material.unidad})") },
-                    suffix = { Text(material.unidad) },
+                    label = { Text("Cantidad ($unidadSeleccionada)") },
+                    suffix = { Text(unidadSeleccionada) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
@@ -590,13 +590,9 @@ fun DialogoEditarMaterial(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         OutlinedButton(
-                            onClick = {
-                                selectorImagenLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
+                            onClick = { imageSourcePicker.abrirSelector() },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.heightIn(min = 42.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -645,13 +641,13 @@ fun DialogoEditarMaterial(
                     if (nombre.isBlank()) {
                         errorMsg = "El nombre no puede estar vacío."
                     } else if (cant == null || cant < 0.0) {
-                        errorMsg = "Unidad inválida."
+                        errorMsg = "Cantidad inválida ($unidadSeleccionada)."
                     } else if (costo == null || costo < 0.0) {
                         errorMsg = "Costo inválido."
                     } else {
                         onGuardarCambios(
                             nombre,
-                            material.unidad.ifBlank { "m" },
+                            unidadSeleccionada,
                             costo,
                             cant,
                             nuevaImagenUri,
@@ -696,13 +692,9 @@ fun DialogoEditarProductoReceta(
     }
     var errorMsg by remember(producto.id) { mutableStateOf<String?>(null) }
 
-    val selectorImagenLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) {
-            nuevaImagenUri = uri
-            quitarImagen = false
-        }
+    val imageSourcePicker = rememberImageSourcePicker { uri ->
+        nuevaImagenUri = uri
+        quitarImagen = false
     }
 
     AlertDialog(
@@ -769,13 +761,9 @@ fun DialogoEditarProductoReceta(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         OutlinedButton(
-                            onClick = {
-                                selectorImagenLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
+                            onClick = { imageSourcePicker.abrirSelector() },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.heightIn(min = 42.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))

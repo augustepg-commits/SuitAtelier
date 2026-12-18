@@ -1047,6 +1047,7 @@ fun AppTallerCorbatinesYTirantes(
                     Text("• Materiales: ${respaldoInicialNube.materiales.size}")
                     Text("• Productos y recetas: ${respaldoInicialNube.productos.size}")
                     Text("• Pedidos totales: ${respaldoInicialNube.pedidos.size}")
+                    Text("• Imágenes guardadas: ${respaldoInicialNube.totalImagenesRespaldadas}")
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
                         text = "¿Deseas restaurar ese respaldo en este teléfono o conservar los datos actuales?",

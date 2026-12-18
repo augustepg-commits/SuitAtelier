@@ -40,7 +40,8 @@ data class CloudBackupUiState(
     val existeRespaldoEnNube: Boolean = false,
     val conteoNubeMateriales: Int = 0,
     val conteoNubeProductos: Int = 0,
-    val conteoNubePedidos: Int = 0
+    val conteoNubePedidos: Int = 0,
+    val conteoNubeImagenes: Int? = null
 )
 
 class CloudBackupCoordinator(
@@ -125,7 +126,9 @@ class CloudBackupCoordinator(
                 if (linkedUid != currentUserId) {
                     repository.guardarUltimoUidVinculado(currentUserId)
                 }
-                iniciarAutoRespaldo(subirInmediatoSiActivo = meta == null)
+                iniciarAutoRespaldo(
+                    subirInmediatoSiActivo = meta == null || meta.imagenesCount == null
+                )
             }
         }
     }
@@ -207,7 +210,7 @@ class CloudBackupCoordinator(
                 marcarRestauracionDesdeNube(payload)
                 _state.update { it.copy(sincronizandoNube = false, errorNube = null) }
                 onStatusMessage(
-                    "¡Respaldo restaurado desde tu cuenta de Google! (${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos).",
+                    "¡Respaldo restaurado desde tu cuenta de Google! (${payload.materiales.size} materiales, ${payload.productos.size} productos, ${payload.pedidos.size} pedidos, ${payload.totalImagenesRespaldadas} imágenes).",
                     false
                 )
             }.onFailure { err ->
@@ -264,6 +267,7 @@ class CloudBackupCoordinator(
                                 conteoNubeMateriales = meta.materialesCount.toInt(),
                                 conteoNubeProductos = meta.productosCount.toInt(),
                                 conteoNubePedidos = meta.pedidosCount.toInt(),
+                                conteoNubeImagenes = meta.imagenesCount?.toInt(),
                                 errorNube = null
                             )
                         } else {
@@ -272,7 +276,8 @@ class CloudBackupCoordinator(
                                 ultimoRespaldoNubeMillis = null,
                                 conteoNubeMateriales = 0,
                                 conteoNubeProductos = 0,
-                                conteoNubePedidos = 0
+                                conteoNubePedidos = 0,
+                                conteoNubeImagenes = null
                             )
                         }
                     }
@@ -331,6 +336,7 @@ class CloudBackupCoordinator(
                         conteoNubeMateriales = payload.materiales.size,
                         conteoNubeProductos = payload.productos.size,
                         conteoNubePedidos = payload.pedidos.size,
+                        conteoNubeImagenes = payload.totalImagenesRespaldadas,
                         respaldoNubeInicialDisponible = null,
                         errorNube = null
                     )
@@ -339,7 +345,10 @@ class CloudBackupCoordinator(
                     iniciarAutoRespaldo(subirInmediatoSiActivo = false)
                 }
                 if (esManual) {
-                    onStatusMessage("Respaldo guardado en tu cuenta de Google.", false)
+                    onStatusMessage(
+                        "Respaldo guardado en tu cuenta de Google (${payload.totalImagenesRespaldadas} imágenes incluidas).",
+                        false
+                    )
                 }
             }.onFailure { err ->
                 val msg = mensajeAmigableFirestore(err, "No se pudo guardar el respaldo en la nube.")

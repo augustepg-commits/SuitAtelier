@@ -756,12 +756,12 @@ private fun PedidosPendientesContent(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 for (pedido in pedidosPendientes) {
-                    val resumenCantidad = todosLosItems
-                        .filter { it.pedidoId == pedido.id }
-                        .sumOf { it.cantidad }
+                    val itemsPedido = todosLosItems.filter { it.pedidoId == pedido.id }
+                    val resumenCantidad = itemsPedido.sumOf { it.cantidad }
 
                     PedidoPendienteCard(
                         pedido = pedido,
+                        itemsPedido = itemsPedido,
                         resumenCantidad = resumenCantidad,
                         moneda = moneda,
                         onCambiarEstado = onCambiarEstado,
