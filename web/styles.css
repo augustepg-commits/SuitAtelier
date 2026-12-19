@@ -2339,6 +2339,12 @@ main.store-main {
   transition: transform 0.25s ease;
 }
 
+.cliente-img.cliente-img-contain {
+  object-fit: contain;
+  padding: 12px;
+  background: #FFFFFF;
+}
+
 .cliente-card:hover .cliente-img {
   transform: scale(1.025);
 }

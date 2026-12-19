@@ -2956,6 +2956,38 @@ const GALERIA_PRODUCTOS = [
     ],
     fotos: [
       {
+        src: "./assets/corbatas-adulto-enrollada.webp",
+        tag: "Corbata adulto",
+        label: "Clásica enrollada",
+        fit: "contain",
+        alt: "Corbata clásica de adulto enrollada color negro confeccionada por Giulia Modisteria",
+        caption: "Corbata de adulto · Confección clásica en negro y variedad de colores"
+      },
+      {
+        src: "./assets/corbatas-adulto-extendida.webp",
+        tag: "Corbata adulto",
+        label: "Clásica extendida",
+        fit: "contain",
+        alt: "Corbata clásica de adulto extendida color negro confeccionada por Giulia Modisteria",
+        caption: "Corbata de adulto · Corte tradicional a mano en negro y variedad de colores"
+      },
+      {
+        src: "./assets/corbatas-ajustable-intermedia.webp",
+        tag: "Corbata ajustable",
+        label: "Ajustable intermedia",
+        fit: "contain",
+        alt: "Corbata ajustable intermedia color negro con nudo armado confeccionada por Giulia Modisteria",
+        caption: "Corbata Ajustable Intermedia · Práctica y elegante con banda graduable"
+      },
+      {
+        src: "./assets/corbatas-ajustable-nino.webp",
+        tag: "Corbata niño",
+        label: "Ajustable niño",
+        fit: "contain",
+        alt: "Corbata ajustable para niño color negro con nudo armado confeccionada por Giulia Modisteria",
+        caption: "Corbata Ajustable Niño · Nudo reforzado y banda graduable en variedad de colores"
+      },
+      {
         src: "./assets/corbatas-01-modelos-precios.webp",
         tag: "Modelos y precios",
         label: "10€ – 14€",
@@ -3169,12 +3201,11 @@ function setupProductosMenuAndGallery(lightboxCtrl) {
   const section = document.getElementById("productos-galeria");
   const titleEl = document.getElementById("productos-galeria-title");
   const subtitleEl = document.getElementById("productos-galeria-subtitle");
-  const pricesEl = document.getElementById("productos-galeria-prices");
   const noteEl = document.getElementById("productos-galeria-note");
   const tabsEl = document.getElementById("productos-galeria-tabs");
   const gridEl = document.getElementById("productos-galeria-grid");
 
-  if (!menuBtn || !dropdown || !section || !titleEl || !subtitleEl || !pricesEl || !noteEl || !tabsEl || !gridEl) {
+  if (!menuBtn || !dropdown || !section || !titleEl || !subtitleEl || !noteEl || !tabsEl || !gridEl) {
     return;
   }
 
@@ -3232,20 +3263,6 @@ function setupProductosMenuAndGallery(lightboxCtrl) {
     titleEl.textContent = cat.nombre;
     subtitleEl.textContent = cat.subtitulo || "";
 
-    pricesEl.innerHTML = "";
-    (cat.precios || []).forEach((p) => {
-      const pill = document.createElement("span");
-      pill.className = "categoria-price-pill";
-      const labelSpan = document.createElement("span");
-      labelSpan.textContent = p.label;
-      const priceStrong = document.createElement("strong");
-      priceStrong.textContent = p.precio;
-      pill.appendChild(labelSpan);
-      pill.appendChild(priceStrong);
-      pricesEl.appendChild(pill);
-    });
-    pricesEl.classList.toggle("hidden", !cat.precios || cat.precios.length === 0);
-
     if (cat.nota) {
       noteEl.textContent = cat.nota;
       noteEl.classList.remove("hidden");
@@ -3267,7 +3284,7 @@ function setupProductosMenuAndGallery(lightboxCtrl) {
       imgWrap.className = "cliente-img-wrap";
 
       const img = document.createElement("img");
-      img.className = "cliente-img";
+      img.className = foto.fit === "contain" ? "cliente-img cliente-img-contain" : "cliente-img";
       img.src = foto.src;
       img.alt = foto.alt;
       img.loading = "lazy";
