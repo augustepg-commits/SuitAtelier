@@ -117,6 +117,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.notifications.WebOrderNotificationHelper
+import com.example.notifications.WebOrdersSyncScheduler
 import com.example.auth.signOutGoogle
 import com.example.data.remote.CloudBackupRepository
 import com.example.data.remote.WebStoreRepository
@@ -175,6 +176,14 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra(WebOrderNotificationHelper.EXTRA_OPEN_PEDIDOS_PENDIENTES, false)) {
             openPedidosTrigger++
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val repo = TallerRepository(applicationContext)
+        if (repo.esCatalogoWebActivo()) {
+            WebOrdersSyncScheduler.scheduleQuickCheck(applicationContext, 60_000L)
         }
     }
 }
@@ -845,6 +854,7 @@ fun AppTallerCorbatinesYTirantes(
                                     pedidosPendientes = uiState.pedidosPendientes,
                                     ventasConcretadas = uiState.ventasConcretadas,
                                     todosLosItems = uiState.todosLosItems,
+                                    itemsPorPedido = uiState.itemsPorPedido,
                                     moneda = uiState.simboloMoneda,
                                     metodosCobro = uiState.metodosCobro,
                                     opcionesCatalogo = uiState.opcionesCatalogo,
@@ -986,19 +996,27 @@ fun AppTallerCorbatinesYTirantes(
 
     val pedidoParaVer = uiState.pedidoDetalle
     if (pedidoParaVer != null) {
-        val itemsDeEste = uiState.todosLosItems.filter { it.pedidoId == pedidoParaVer.id }
+        val itemsDeEste = uiState.itemsPorPedido[pedidoParaVer.id].orEmpty()
         DialogoDetallePedido(
             pedido = pedidoParaVer,
             items = itemsDeEste,
             moneda = uiState.simboloMoneda,
             onCerrar = viewModel::cerrarDetallePedido,
-            onEnviarWhatsApp = { viewModel.abrirWhatsAppPedido(pedidoParaVer) }
+            onEnviarWhatsApp = { viewModel.abrirWhatsAppPedido(pedidoParaVer) },
+            onConfirmarPago = if (!pedidoParaVer.pagoRecibido && !pedidoParaVer.concretado) {
+                {
+                    viewModel.cambiarEstadoPedido(pedidoParaVer, pedidoParaVer.pedidoListo, true)
+                    viewModel.cerrarDetallePedido()
+                }
+            } else {
+                null
+            }
         )
     }
 
     val pedidoWhatsApp = uiState.pedidoWhatsAppTarget
     if (pedidoWhatsApp != null) {
-        val itemsWhatsApp = uiState.todosLosItems.filter { it.pedidoId == pedidoWhatsApp.id }
+        val itemsWhatsApp = uiState.itemsPorPedido[pedidoWhatsApp.id].orEmpty()
         DialogoReciboWhatsApp(
             nombreTaller = uiState.nombreTaller,
             pedido = pedidoWhatsApp,
@@ -1022,7 +1040,7 @@ fun AppTallerCorbatinesYTirantes(
 
     val pedidoEditTarget = uiState.pedidoAEditar
     if (pedidoEditTarget != null) {
-        val itemsActuales = uiState.todosLosItems.filter { it.pedidoId == pedidoEditTarget.id }
+        val itemsActuales = uiState.itemsPorPedido[pedidoEditTarget.id].orEmpty()
         DialogoEditarPedido(
             pedido = pedidoEditTarget,
             productos = uiState.productos,
@@ -1068,10 +1086,12 @@ fun AppTallerCorbatinesYTirantes(
     if (mostrarOpcionesCatalogo) {
         OpcionesCatalogoDialog(
             opciones = uiState.opcionesCatalogo,
+            moneda = uiState.simboloMoneda,
             onToggleColor = viewModel::toggleColorCategoria,
             onSetTodosColores = viewModel::setTodosColoresCategoria,
             onToggleGenero = viewModel::toggleGeneroCatalogo,
             onTogglePliegue = viewModel::togglePliegueCatalogo,
+            onGuardarPrecioCategoriaGenero = viewModel::guardarPrecioCategoriaGenero,
             onCerrar = { mostrarOpcionesCatalogo = false }
         )
     }

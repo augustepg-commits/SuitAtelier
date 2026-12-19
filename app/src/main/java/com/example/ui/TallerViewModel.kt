@@ -103,6 +103,7 @@ data class TallerUiState(
     val pedidosPendientes: List<PedidoEntity> = emptyList(),
     val ventasConcretadas: List<PedidoEntity> = emptyList(),
     val todosLosItems: List<PedidoItemEntity> = emptyList(),
+    val itemsPorPedido: Map<Int, List<PedidoItemEntity>> = emptyMap(),
     val gastos: List<GastoEntity> = emptyList(),
     val vistaActual: TallerDestination = TallerDestination.PEDIDOS,
     val pedidosSubVista: PedidosSubVista = PedidosSubVista.PENDIENTES,
@@ -306,6 +307,7 @@ class TallerViewModel(
             pedidosPendientes = d2.pedidosPendientes,
             ventasConcretadas = d2.ventasConcretadas,
             todosLosItems = d2.todosLosItems,
+            itemsPorPedido = d2.todosLosItems.groupBy { it.pedidoId },
             gastos = d2.gastos,
             vistaActual = ctrl.vistaActual,
             pedidosSubVista = ctrl.pedidosSubVista,
@@ -368,6 +370,9 @@ class TallerViewModel(
         }
         webStoreCoordinator?.iniciar()
         consultarTasaEuroBcv(silencioso = true)
+        viewModelScope.launch {
+            runCatching { repository.limpiarComprobantesAntiguosSiAplica(maxEdadDias = 90) }
+        }
     }
 
     fun toggleRespaldoAutomatico(activo: Boolean) {
@@ -434,6 +439,11 @@ class TallerViewModel(
     fun togglePliegueCatalogo(pliegue: String, activo: Boolean) {
         val actual = repository.opcionesCatalogo.value
         repository.guardarOpcionesCatalogo(actual.conPliegueToggled(pliegue, activo))
+    }
+
+    fun guardarPrecioCategoriaGenero(categoria: CategoriaProducto, genero: String, precio: Double?) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conPrecioCategoriaGenero(categoria, genero, precio))
     }
 
     fun prepararCierreSesion() {

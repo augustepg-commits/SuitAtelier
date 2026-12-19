@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Sync
@@ -416,6 +419,13 @@ private fun PedidoWebControlCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (webStoreState.catalogoActivo) {
+                Text(
+                    text = "Sincronización automática activa: cualquier cambio en productos, colores o precios se publica solo en la web.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StatusReadyGreen
+                )
+            }
 
             Surface(
                 color = if (notificacionesActivas) StatusReadyGreenContainer else StatusWarningAmberContainer,
@@ -481,6 +491,38 @@ private fun PedidoWebControlCard(
                             Text(stringResource(R.string.web_orders_notifications_enable_btn))
                         }
                     }
+                }
+            }
+
+            if (webStoreState.catalogoActivo) {
+                OutlinedButton(
+                    onClick = {
+                        val settingsIntent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)
+                        )
+                        runCatching {
+                            context.startActivity(settingsIntent)
+                        }.onFailure {
+                            onErrorLocal("No se pudieron abrir los ajustes de la aplicación.")
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("open_app_battery_settings_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Batería sin restricciones (avisos)",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 

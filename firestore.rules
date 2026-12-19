@@ -319,6 +319,13 @@ service cloud.firestore {
              (!('tasaEuroBcvUsada' in data) || isNonNegAmount(data.tasaEuroBcvUsada)) &&
              (!('referenciaPago' in data) ||
               (data.referenciaPago is string && data.referenciaPago.size() <= 120)) &&
+             (!('pagadorDatos' in data) ||
+              (data.pagadorDatos is string && data.pagadorDatos.size() <= 220)) &&
+             (!('comprobanteDataUrl' in data) ||
+              (data.comprobanteDataUrl is string &&
+               data.comprobanteDataUrl.size() <= 350000 &&
+               (data.comprobanteDataUrl == '' ||
+                data.comprobanteDataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$')))) &&
              (!('modalidadPago' in data) ||
               !(data.modalidadPago in ['pago_completo', 'abono']) ||
               ('metodoPago' in data &&
@@ -617,7 +624,7 @@ service cloud.firestore {
                            'envioCedula', 'envioTelefono', 'envioOficina',
                            'modalidadPago', 'metodoPago', 'cuentaPagoDestino',
                            'montoPagadoUsd', 'montoPagadoBs', 'tasaEuroBcvUsada',
-                           'referenciaPago',
+                           'referenciaPago', 'pagadorDatos', 'comprobanteDataUrl',
                            'notas', 'items',
                            'totalEstimado', 'estado', 'createdAt', 'updatedAt'
                          ]) &&

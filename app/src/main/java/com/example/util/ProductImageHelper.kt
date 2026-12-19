@@ -47,6 +47,10 @@ private object ProductImageCache {
     val cache = LruCache<String, ImageBitmap>(64)
 }
 
+private object ReceiptImageCache {
+    val cache = LruCache<String, ImageBitmap>(12)
+}
+
 private fun recortarBordesTransparentes(bitmap: Bitmap): Bitmap {
     if (!bitmap.hasAlpha() || bitmap.width <= 1 || bitmap.height <= 1) return bitmap
     return runCatching {
@@ -411,6 +415,94 @@ suspend fun guardarImagenRespaldoLocal(context: Context, dataUrl: String): Strin
     }.getOrNull()
 }
 
+private const val MAX_PAYMENT_PROOF_DATA_URL_CHARS = 350_000
+
+suspend fun guardarComprobantePagoLocal(context: Context, dataUrl: String): String = withContext(Dispatchers.IO) {
+    val trimmed = dataUrl.trim()
+    if (trimmed.isEmpty() || trimmed.length > MAX_PAYMENT_PROOF_DATA_URL_CHARS) return@withContext ""
+    val match = BACKUP_DATA_URL_REGEX.matchEntire(trimmed) ?: return@withContext ""
+    runCatching {
+        val rawBase64 = match.groupValues[2]
+        val bytes = Base64.decode(rawBase64, Base64.DEFAULT)
+        if (bytes.isEmpty()) return@runCatching ""
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching ""
+        try {
+            val dir = File(context.filesDir, "payment_proofs").apply { mkdirs() }
+            val dest = File(dir, "comp_${UUID.randomUUID()}.jpg")
+            FileOutputStream(dest).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                out.flush()
+            }
+            dest.absolutePath
+        } finally {
+            if (!bitmap.isRecycled) {
+                bitmap.recycle()
+            }
+        }
+    }.getOrDefault("")
+}
+
+private fun calcularInSampleSize(rawWidth: Int, rawHeight: Int, maxDim: Int): Int {
+    var sampleSize = 1
+    var halfW = rawWidth / 2
+    var halfH = rawHeight / 2
+    while (halfW / sampleSize >= maxDim && halfH / sampleSize >= maxDim) {
+        sampleSize *= 2
+    }
+    return sampleSize.coerceAtLeast(1)
+}
+
+suspend fun cargarComprobanteBitmap(
+    path: String,
+    maxDimensionPx: Int = 1280
+): ImageBitmap? = withContext(Dispatchers.IO) {
+    val cleanPath = path.trim()
+    if (cleanPath.isEmpty()) return@withContext null
+    ReceiptImageCache.cache.get(cleanPath)?.let { return@withContext it }
+    runCatching {
+        val file = File(cleanPath)
+        if (!file.exists() || !file.isFile) return@runCatching null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val sampleSize = calcularInSampleSize(bounds.outWidth, bounds.outHeight, maxDimensionPx)
+        val decoded = BitmapFactory.decodeFile(
+            file.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+        ) ?: return@runCatching null
+        decoded.asImageBitmap().also { img ->
+            ReceiptImageCache.cache.put(cleanPath, img)
+        }
+    }.getOrNull()
+}
+
+suspend fun limpiarComprobantesAntiguos(
+    context: Context,
+    rutasActivas: Set<String>,
+    maxEdadDias: Int = 90
+): Int = withContext(Dispatchers.IO) {
+    val dir = File(context.filesDir, "payment_proofs")
+    if (!dir.exists() || !dir.isDirectory) return@withContext 0
+    val limiteMillis = System.currentTimeMillis() - (maxEdadDias.coerceAtLeast(14) * 24L * 60L * 60L * 1000L)
+    val activasNormalizadas = rutasActivas.mapNotNull {
+        it.trim().takeIf(String::isNotEmpty)?.let { p -> runCatching { File(p).canonicalPath }.getOrNull() }
+    }.toSet()
+    var eliminados = 0
+    dir.listFiles()?.forEach { archivo ->
+        if (!archivo.isFile) return@forEach
+        val canonico = runCatching { archivo.canonicalPath }.getOrNull() ?: return@forEach
+        if (canonico !in activasNormalizadas && archivo.lastModified() < limiteMillis) {
+            if (archivo.delete()) {
+                ReceiptImageCache.cache.remove(archivo.absolutePath)
+                eliminados++
+            }
+        }
+    }
+    eliminados
+}
+
 
 @Composable
 fun ProductoMiniatura(
@@ -445,9 +537,15 @@ fun ProductoMiniatura(
                     if (!file.exists()) {
                         null
                     } else {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(imagenPath, bounds)
+                        val sampleSize = calcularInSampleSize(bounds.outWidth, bounds.outHeight, 256)
                         BitmapFactory.decodeFile(
                             imagenPath,
-                            BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                            BitmapFactory.Options().apply {
+                                inSampleSize = sampleSize
+                                inPreferredConfig = Bitmap.Config.ARGB_8888
+                            }
                         )?.let { recortarBordesTransparentes(it) }
                     }
                 }

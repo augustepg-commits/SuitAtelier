@@ -81,7 +81,7 @@ class WebStoreCoordinator(
     private var activePublishJob: Job? = null
     private var activeImportJob: Job? = null
 
-    private var ultimoFingerprintPublicado: Int? = null
+    private var ultimoFingerprintPublicado: Int? = repository.obtenerUltimoFingerprintCatalogoPublicado()
     private var ultimoEstadoPublicado: Boolean? = null
     private var isStopping = false
 
@@ -312,19 +312,18 @@ class WebStoreCoordinator(
                 .distinctUntilChanged()
                 .collectLatest { fp ->
                     if (isStopping) return@collectLatest
-                    if (primeraEmision) {
-                        primeraEmision = false
-                        if (ultimoFingerprintPublicado == null) {
-                            ultimoFingerprintPublicado = fp
-                        }
+                    if (!_state.value.catalogoActivo) {
+                        if (primeraEmision) primeraEmision = false
                         return@collectLatest
                     }
-                    if (!_state.value.catalogoActivo) return@collectLatest
                     if (fp == ultimoFingerprintPublicado && ultimoEstadoPublicado == true) {
+                        if (primeraEmision) primeraEmision = false
                         return@collectLatest
                     }
 
-                    delay(AUTO_PUBLISH_DEBOUNCE_MS)
+                    val delayMs = if (primeraEmision) 800L else AUTO_PUBLISH_DEBOUNCE_MS
+                    primeraEmision = false
+                    delay(delayMs)
                     if (!isStopping && _state.value.catalogoActivo && fp != ultimoFingerprintPublicado) {
                         activePublishJob = scope.launch {
                             ejecutarPublicacion(
@@ -375,6 +374,7 @@ class WebStoreCoordinator(
             res.onSuccess {
                 ultimoFingerprintPublicado = fpActual
                 ultimoEstadoPublicado = activa
+                repository.guardarUltimoFingerprintCatalogoPublicado(fpActual)
                 repository.guardarCatalogoWebActivo(activa)
                 _state.update {
                     it.copy(
@@ -392,6 +392,8 @@ class WebStoreCoordinator(
                         "Catálogo web pausado. Los clientes no podrán enviar nuevos pedidos."
                     }
                     onStatusMessage(msg, false)
+                } else if (activa) {
+                    onStatusMessage("Página web actualizada automáticamente.", false)
                 }
             }.onFailure { err ->
                 val msg = mensajeAmigableTiendaWeb(err, "No se pudo actualizar el catálogo web.")
@@ -434,6 +436,11 @@ class WebStoreCoordinator(
                         precioUnitario = item.precioUnitario
                     )
                 }
+                val comprobantePath = if (order.comprobanteDataUrl.isNotBlank()) {
+                    repository.guardarComprobantePagoWeb(order.comprobanteDataUrl)
+                } else {
+                    ""
+                }
                 val creado = repository.crearPedidoDesdeWeb(
                     clienteNombre = order.clienteNombre,
                     clienteTelefono = order.clienteTelefono,
@@ -447,6 +454,8 @@ class WebStoreCoordinator(
                     montoPagadoBs = order.montoPagadoBs,
                     tasaEuroBcvUsada = order.tasaEuroBcvUsada,
                     referenciaPago = order.referenciaPago,
+                    pagadorDatos = order.pagadorDatos,
+                    comprobantePath = comprobantePath,
                     deliveryCostoUsd = order.deliveryCostoUsd,
                     deliveryDistanciaKm = order.deliveryDistanciaKm,
                     deliveryDireccion = order.deliveryDireccion,
@@ -518,7 +527,7 @@ class WebStoreCoordinator(
     }
 
     companion object {
-        private const val AUTO_PUBLISH_DEBOUNCE_MS = 2500L
+        private const val AUTO_PUBLISH_DEBOUNCE_MS = 1200L
 
         fun limpiarDominioBase(dominioBase: String): String {
             var base = dominioBase.trim()
@@ -547,7 +556,12 @@ class WebStoreCoordinator(
             val resumen = productos
                 .filter { it.id > 0 }
                 .sortedBy { it.id }
-                .map { listOf(it.id, it.nombre, it.genero, it.precioVenta, it.imagenPath) }
+                .map {
+                    val imgModified = if (it.imagenPath.isNotBlank()) {
+                        runCatching { java.io.File(it.imagenPath).lastModified() }.getOrDefault(0L)
+                    } else 0L
+                    listOf(it.id, it.nombre, it.genero, it.precioVenta, it.imagenPath, imgModified)
+                }
             hash = 31 * hash + resumen.hashCode()
             hash = 31 * hash + metodosCobro.cuentasNacionalesActivas.hashCode()
             hash = 31 * hash + metodosCobro.pagosMovilesActivos.hashCode()

@@ -19,7 +19,8 @@ data class WebOrderLineInput(
 data class ManualOrderLineInput(
     val producto: ProductoEntity,
     val cantidad: Int,
-    val variante: String = ""
+    val variante: String = "",
+    val precioUnitarioOverride: Double? = null
 )
 
 @Dao
@@ -230,7 +231,10 @@ interface TallerDao {
                     costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
                 }
             }
-            subtotalVenta += producto.precioVenta * linea.cantidad
+            val precioUnitarioFinal = linea.precioUnitarioOverride
+                ?.takeIf { it.isFinite() && it > 0.0 }
+                ?: producto.precioVenta
+            subtotalVenta += precioUnitarioFinal * linea.cantidad
             totalCosto += costoUnitarioProducto * linea.cantidad
             listaParaGuardar.add(
                 PedidoItemEntity(
@@ -238,7 +242,7 @@ interface TallerDao {
                     productoId = producto.id,
                     nombreProducto = "${producto.nombre} (${producto.genero})",
                     cantidad = linea.cantidad,
-                    precioUnitario = producto.precioVenta,
+                    precioUnitario = precioUnitarioFinal,
                     costoMaterialUnitario = costoUnitarioProducto,
                     variante = linea.variante.trim().take(160)
                 )
@@ -310,6 +314,8 @@ interface TallerDao {
         montoPagadoBs: Double = 0.0,
         tasaEuroBcvUsada: Double = 0.0,
         referenciaPago: String = "",
+        pagadorDatos: String = "",
+        comprobantePath: String = "",
         deliveryCostoUsd: Double = 0.0,
         deliveryDistanciaKm: Double = 0.0,
         deliveryDireccion: String = "",
@@ -414,7 +420,8 @@ interface TallerDao {
         val pagoCompleto = modalidadLimpia == "pago_completo"
         val montoUsdSaneado = if (montoPagadoUsd.isFinite()) montoPagadoUsd.coerceAtLeast(0.0) else 0.0
         val esAbono = modalidadLimpia == "abono" && montoUsdSaneado > 0.0
-        val pagoRecibidoFinal = pagoCompleto
+        // Los pagos enviados desde la web quedan por confirmar hasta que el taller revise referencia/comprobante.
+        val pagoRecibidoFinal = false
         val montoAbonadoFinal = when {
             pagoCompleto -> totalVenta
             esAbono -> montoUsdSaneado.coerceIn(0.0, totalVenta)
@@ -466,12 +473,12 @@ interface TallerDao {
             }
         }
         when (modalidadLimpia) {
-            "pago_completo" -> notasPartes.add("⚡ Pago completo (Fabricación inmediata)")
+            "pago_completo" -> notasPartes.add("⏳ Pago completo reportado — por confirmar")
             "abono" -> {
                 if (montoAbonadoFinal > 0.0) {
-                    notasPartes.add("Abono web: $${formatearNumero(montoAbonadoFinal)}")
+                    notasPartes.add("Abono web: $${formatearNumero(montoAbonadoFinal)} — por confirmar")
                 } else {
-                    notasPartes.add("Abono web")
+                    notasPartes.add("Abono web — por confirmar")
                 }
             }
             "pagar_luego" -> notasPartes.add("Pagar luego")
@@ -500,6 +507,14 @@ interface TallerDao {
         val refLimpia = referenciaPago.trim().take(120)
         if (refLimpia.isNotEmpty()) {
             notasPartes.add("Ref: $refLimpia")
+        }
+        val pagadorLimpio = pagadorDatos.trim().take(220)
+        if (pagadorLimpio.isNotEmpty()) {
+            notasPartes.add("Pagador: $pagadorLimpio")
+        }
+        val comprobanteLimpio = comprobantePath.trim().take(500)
+        if (comprobanteLimpio.isNotEmpty()) {
+            notasPartes.add("📎 Comprobante fotográfico adjunto")
         }
         val notasLimpias = notasCliente.trim()
         if (notasLimpias.isNotEmpty()) {
@@ -544,7 +559,8 @@ interface TallerDao {
             gananciaNeta = totalVenta - totalCosto,
             etapaProduccion = "en_espera",
             metodoEntrega = metodoEntregaWeb,
-            direccionEntrega = direccionEntregaWeb
+            direccionEntrega = direccionEntregaWeb,
+            comprobantePath = comprobanteLimpio
         )
         val idPedido = insertarPedido(nuevoPedido).toInt()
         for (item in listaParaGuardar) {

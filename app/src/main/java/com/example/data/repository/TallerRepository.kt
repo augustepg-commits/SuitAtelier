@@ -29,7 +29,9 @@ import java.util.Locale
 
 import com.example.util.WorkshopLocationHelper
 import com.example.util.codificarImagenRespaldoDataUrl
+import com.example.util.guardarComprobantePagoLocal
 import com.example.util.guardarImagenRespaldoLocal
+import com.example.util.limpiarComprobantesAntiguos
 
 data class TallerConfig(
     val nombreTaller: String,
@@ -228,6 +230,8 @@ class TallerRepository(context: Context) {
         montoPagadoBs: Double = 0.0,
         tasaEuroBcvUsada: Double = 0.0,
         referenciaPago: String = "",
+        pagadorDatos: String = "",
+        comprobantePath: String = "",
         deliveryCostoUsd: Double = 0.0,
         deliveryDistanciaKm: Double = 0.0,
         deliveryDireccion: String = "",
@@ -251,6 +255,8 @@ class TallerRepository(context: Context) {
             montoPagadoBs = montoPagadoBs,
             tasaEuroBcvUsada = tasaEuroBcvUsada,
             referenciaPago = referenciaPago,
+            pagadorDatos = pagadorDatos,
+            comprobantePath = comprobantePath,
             deliveryCostoUsd = deliveryCostoUsd,
             deliveryDistanciaKm = deliveryDistanciaKm,
             deliveryDireccion = deliveryDireccion,
@@ -261,6 +267,17 @@ class TallerRepository(context: Context) {
             envioTelefono = envioTelefono,
             envioOficina = envioOficina
         )
+    }
+
+    suspend fun guardarComprobantePagoWeb(dataUrl: String): String = withContext(Dispatchers.IO) {
+        guardarComprobantePagoLocal(appContext, dataUrl)
+    }
+
+    suspend fun limpiarComprobantesAntiguosSiAplica(maxEdadDias: Int = 90): Int = withContext(Dispatchers.IO) {
+        val rutasActivas = dao.obtenerTodosLosPedidosAhora()
+            .mapNotNull { it.comprobantePath.trim().takeIf(String::isNotEmpty) }
+            .toSet()
+        limpiarComprobantesAntiguos(appContext, rutasActivas, maxEdadDias)
     }
 
     suspend fun editarPedidoPendiente(
@@ -624,6 +641,18 @@ class TallerRepository(context: Context) {
         prefs.edit().putBoolean(KEY_WEB_CATALOG_ENABLED, activo).apply()
     }
 
+    fun obtenerUltimoFingerprintCatalogoPublicado(): Int? {
+        return if (prefs.contains(KEY_LAST_PUBLISHED_CATALOG_FP)) {
+            prefs.getInt(KEY_LAST_PUBLISHED_CATALOG_FP, 0)
+        } else {
+            null
+        }
+    }
+
+    fun guardarUltimoFingerprintCatalogoPublicado(fingerprint: Int) {
+        prefs.edit().putInt(KEY_LAST_PUBLISHED_CATALOG_FP, fingerprint).apply()
+    }
+
     fun obtenerDominioWebBase(defaultUrl: String): String {
         val guardado = prefs.getString(KEY_WEB_BASE_URL, null)?.trim()?.trimEnd('/')
         return if (!guardado.isNullOrBlank()) guardado else defaultUrl.trim().trimEnd('/')
@@ -702,6 +731,7 @@ class TallerRepository(context: Context) {
         private const val KEY_LAST_LINKED_UID = "cloud_last_linked_uid"
         private const val KEY_GUEST_MODE = "guest_mode_enabled"
         private const val KEY_WEB_CATALOG_ENABLED = "web_catalog_enabled"
+        private const val KEY_LAST_PUBLISHED_CATALOG_FP = "last_published_catalog_fp"
         private const val KEY_WEB_BASE_URL = "web_store_base_url"
         private const val KEY_WEB_SHORT_SOURCE_URL = "web_store_short_source_url"
         private const val KEY_WEB_SHORT_URL = "web_store_short_url"

@@ -125,6 +125,7 @@ fun PedidosScreen(
     pedidosPendientes: List<PedidoEntity>,
     ventasConcretadas: List<PedidoEntity> = emptyList(),
     todosLosItems: List<PedidoItemEntity>,
+    itemsPorPedido: Map<Int, List<PedidoItemEntity>> = emptyMap(),
     moneda: String,
     metodosCobro: MetodosCobroConfig = defaultMetodosCobroConfig(),
     opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig(),
@@ -212,6 +213,7 @@ fun PedidosScreen(
             PedidosPendientesContent(
                 pedidosPendientes = pedidosPendientes,
                 todosLosItems = todosLosItems,
+                itemsPorPedido = itemsPorPedido,
                 moneda = moneda,
                 onCambiarEstado = onCambiarEstado,
                 onCambiarEtapa = onCambiarEtapa,
@@ -543,8 +545,13 @@ private fun CrearPedidoContent(
         }.take(4)
     }
 
+    val precioEfectivo: (ProductoEntity) -> Double = { prod ->
+        val cat = detectarCategoriaProducto(prod.nombre)
+        val genSel = generoSeleccionadoCarrito[prod.id].orEmpty().ifBlank { prod.genero }
+        opcionesCatalogo.resolverPrecioProducto(cat, genSel, prod.precioVenta)
+    }
     val subtotal = productos.sumOf { prod ->
-        (cantidadesCarrito[prod.id] ?: 0) * prod.precioVenta
+        (cantidadesCarrito[prod.id] ?: 0) * precioEfectivo(prod)
     }
     val valorDescuentoInput = parsearDecimal(descuentoTexto) ?: 0.0
     val descuentoMonto = if (descuentoEsPorcentaje) {
@@ -697,10 +704,25 @@ private fun CrearPedidoContent(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        val precioUnitarioMostrar = precioEfectivo(prod)
+                                        val genOverrideActivo = remember(prod.nombre, prod.genero, generoSeleccionadoCarrito[prod.id], opcionesCatalogo) {
+                                            val cat = detectarCategoriaProducto(prod.nombre)
+                                            val genSel = generoSeleccionadoCarrito[prod.id].orEmpty().ifBlank { prod.genero }
+                                            if (cat != null && opcionesCatalogo.obtenerPrecioOverride(cat, genSel) != null) genSel else null
+                                        }
                                         Text(
-                                            text = "$moneda${formatearNumero(prod.precioVenta)} c/u",
+                                            text = if (genOverrideActivo != null) {
+                                                "$moneda${formatearNumero(precioUnitarioMostrar)} c/u • $genOverrideActivo"
+                                            } else {
+                                                "$moneda${formatearNumero(precioUnitarioMostrar)} c/u"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = if (genOverrideActivo != null) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            fontWeight = if (genOverrideActivo != null) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     }
                                     Row(
@@ -799,13 +821,21 @@ private fun CrearPedidoContent(
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             generosDisponibles.forEach { gen ->
+                                                val precioGen = categoriaDetectada?.let {
+                                                    opcionesCatalogo.obtenerPrecioOverride(it, gen)
+                                                }
+                                                val etiquetaGen = if (precioGen != null) {
+                                                    "$gen • $moneda${formatearNumero(precioGen)}"
+                                                } else {
+                                                    gen
+                                                }
                                                 FilterChip(
                                                     selected = generoActual == gen,
                                                     onClick = {
                                                         generoSeleccionadoCarrito[prod.id] =
                                                             if (generoActual == gen) "" else gen
                                                     },
-                                                    label = { Text(gen) },
+                                                    label = { Text(etiquetaGen) },
                                                     modifier = Modifier.testTag("order_gender_${prod.id}_${gen.lowercase()}")
                                                 )
                                             }
@@ -1035,7 +1065,13 @@ private fun CrearPedidoContent(
                                     val extra = variantesCarrito[p.id].orEmpty().trim()
                                     if (extra.isNotEmpty()) add(extra)
                                 }
-                                ManualOrderLineInput(p, c, partes.joinToString(" • "))
+                                val precioFinal = precioEfectivo(p)
+                                ManualOrderLineInput(
+                                    producto = p,
+                                    cantidad = c,
+                                    variante = partes.joinToString(" • "),
+                                    precioUnitarioOverride = if (precioFinal != p.precioVenta) precioFinal else null
+                                )
                             } else null
                         }
                         if (seleccion.isEmpty()) {
@@ -1142,6 +1178,7 @@ private fun CrearPedidoContent(
 private fun PedidosPendientesContent(
     pedidosPendientes: List<PedidoEntity>,
     todosLosItems: List<PedidoItemEntity>,
+    itemsPorPedido: Map<Int, List<PedidoItemEntity>> = emptyMap(),
     moneda: String,
     onCambiarEstado: (PedidoEntity, Boolean, Boolean) -> Unit,
     onCambiarEtapa: (PedidoEntity, EtapaProduccion) -> Unit,
@@ -1298,8 +1335,12 @@ private fun PedidosPendientesContent(
                 items = pedidosFiltradosYOrdenados,
                 key = { it.id }
             ) { pedido ->
-                val itemsPedido = remember(todosLosItems, pedido.id) {
-                    todosLosItems.filter { it.pedidoId == pedido.id }
+                val itemsPedido = remember(itemsPorPedido, todosLosItems, pedido.id) {
+                    if (itemsPorPedido.isNotEmpty()) {
+                        itemsPorPedido[pedido.id].orEmpty()
+                    } else {
+                        todosLosItems.filter { it.pedidoId == pedido.id }
+                    }
                 }
                 val resumenCantidad = itemsPedido.sumOf { it.cantidad }
 

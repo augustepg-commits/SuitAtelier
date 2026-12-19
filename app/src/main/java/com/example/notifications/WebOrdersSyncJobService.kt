@@ -23,22 +23,38 @@ import kotlinx.coroutines.sync.withLock
 
 object WebOrdersSyncScheduler {
     private const val JOB_ID = 4107
+    private const val ONE_SHOT_JOB_ID = 4108
     private const val PERIODIC_INTERVAL_MS = 15L * 60L * 1000L
+    private const val QUICK_CHECK_DELAY_MS = 60L * 1000L
 
     fun syncSchedule(context: Context, enabled: Boolean) {
         val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
             ?: return
         if (!enabled) {
             scheduler.cancel(JOB_ID)
+            scheduler.cancel(ONE_SHOT_JOB_ID)
             return
         }
-        if (scheduler.getPendingJob(JOB_ID) != null) return
+        if (scheduler.getPendingJob(JOB_ID) == null) {
+            val component = ComponentName(context, WebOrdersSyncJobService::class.java)
+            val jobInfo = JobInfo.Builder(JOB_ID, component)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(PERIODIC_INTERVAL_MS)
+                .setPersisted(true)
+                .build()
+            runCatching { scheduler.schedule(jobInfo) }
+        }
+    }
 
+    fun scheduleQuickCheck(context: Context, delayMs: Long = QUICK_CHECK_DELAY_MS) {
+        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler
+            ?: return
         val component = ComponentName(context, WebOrdersSyncJobService::class.java)
-        val jobInfo = JobInfo.Builder(JOB_ID, component)
+        val jobInfo = JobInfo.Builder(ONE_SHOT_JOB_ID, component)
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setPeriodic(PERIODIC_INTERVAL_MS)
-            .setPersisted(true)
+            .setMinimumLatency(delayMs)
+            .setOverrideDeadline(delayMs + 60_000L)
+            .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
             .build()
         runCatching { scheduler.schedule(jobInfo) }
     }
@@ -75,7 +91,8 @@ class WebOrdersSyncJobService : JobService() {
                 } else {
                     FirebaseFirestore.getInstance()
                 }
-                val webStoreRepo = WebStoreRepository(firestore)
+                val auth = FirebaseAuth.getInstance()
+                val webStoreRepo = WebStoreRepository(firestore, auth)
                 val fetchResult = webStoreRepo.fetchPendingWebOrders(uid)
                 val orders = fetchResult.getOrElse {
                     needsReschedule = true
@@ -99,6 +116,11 @@ class WebOrdersSyncJobService : JobService() {
                                 precioUnitario = item.precioUnitario
                             )
                         }
+                        val comprobantePath = if (order.comprobanteDataUrl.isNotBlank()) {
+                            com.example.util.guardarComprobantePagoLocal(appContext, order.comprobanteDataUrl)
+                        } else {
+                            ""
+                        }
                         val creado = repository.crearPedidoDesdeWeb(
                             clienteNombre = order.clienteNombre,
                             clienteTelefono = order.clienteTelefono,
@@ -112,6 +134,8 @@ class WebOrdersSyncJobService : JobService() {
                             montoPagadoBs = order.montoPagadoBs,
                             tasaEuroBcvUsada = order.tasaEuroBcvUsada,
                             referenciaPago = order.referenciaPago,
+                            pagadorDatos = order.pagadorDatos,
+                            comprobantePath = comprobantePath,
                             deliveryCostoUsd = order.deliveryCostoUsd,
                             deliveryDistanciaKm = order.deliveryDistanciaKm,
                             deliveryDireccion = order.deliveryDireccion,

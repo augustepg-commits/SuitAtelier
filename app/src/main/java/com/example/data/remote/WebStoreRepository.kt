@@ -69,6 +69,8 @@ data class IncomingWebOrder(
     val montoPagadoBs: Double = 0.0,
     val tasaEuroBcvUsada: Double = 0.0,
     val referenciaPago: String = "",
+    val pagadorDatos: String = "",
+    val comprobanteDataUrl: String = "",
     val deliveryCostoUsd: Double = 0.0,
     val deliveryDistanciaKm: Double = 0.0,
     val deliveryDireccion: String = "",
@@ -455,6 +457,8 @@ class WebStoreRepository(
                 ?.coerceIn(0.0, 1_000_000_000.0)
                 ?: 0.0,
             referenciaPago = doc.getString("referenciaPago").orEmpty().trim().take(120),
+            pagadorDatos = doc.getString("pagadorDatos").orEmpty().trim().take(220),
+            comprobanteDataUrl = doc.getString("comprobanteDataUrl").orEmpty().trim().take(350_000),
             deliveryCostoUsd = (doc.get("deliveryCostoUsd") as? Number)?.toDouble()
                 ?.takeIf { it.isFinite() }
                 ?.coerceIn(0.0, 1_000_000_000.0)

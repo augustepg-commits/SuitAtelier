@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Palette
@@ -34,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -43,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -60,6 +65,8 @@ import com.example.data.repository.CatalogColorOption
 import com.example.data.repository.CatalogoOpcionesCatalog
 import com.example.data.repository.CategoriaProducto
 import com.example.data.repository.OpcionesCatalogoConfig
+import com.example.util.formatearNumero
+import com.example.util.parsearDecimal
 
 private enum class TabOpcionesCatalogo(val label: String) {
     CORBATINES("Corbatines"),
@@ -83,10 +90,12 @@ fun parseHexColor(hex: String): Color {
 @Composable
 fun OpcionesCatalogoDialog(
     opciones: OpcionesCatalogoConfig,
+    moneda: String = "$",
     onToggleColor: (CategoriaProducto, String, Boolean) -> Unit,
     onSetTodosColores: (CategoriaProducto, Boolean) -> Unit,
     onToggleGenero: (String, Boolean) -> Unit,
     onTogglePliegue: (String, Boolean) -> Unit,
+    onGuardarPrecioCategoriaGenero: (CategoriaProducto, String, Double?) -> Unit = { _, _, _ -> },
     onCerrar: () -> Unit
 ) {
     var tabActual by rememberSaveable { mutableStateOf(TabOpcionesCatalogo.CORBATINES) }
@@ -170,21 +179,30 @@ fun OpcionesCatalogoDialog(
                 when (tabActual) {
                     TabOpcionesCatalogo.CORBATINES -> ListaColoresPorCategoria(
                         categoria = CategoriaProducto.CORBATINES,
+                        opciones = opciones,
+                        moneda = moneda,
                         activos = opciones.coloresCorbatines,
                         onToggleColor = onToggleColor,
-                        onSetTodos = onSetTodosColores
+                        onSetTodos = onSetTodosColores,
+                        onGuardarPrecio = onGuardarPrecioCategoriaGenero
                     )
                     TabOpcionesCatalogo.TIRANTES -> ListaColoresPorCategoria(
                         categoria = CategoriaProducto.TIRANTES,
+                        opciones = opciones,
+                        moneda = moneda,
                         activos = opciones.coloresTirantes,
                         onToggleColor = onToggleColor,
-                        onSetTodos = onSetTodosColores
+                        onSetTodos = onSetTodosColores,
+                        onGuardarPrecio = onGuardarPrecioCategoriaGenero
                     )
                     TabOpcionesCatalogo.CORBATAS -> ListaColoresPorCategoria(
                         categoria = CategoriaProducto.CORBATAS,
+                        opciones = opciones,
+                        moneda = moneda,
                         activos = opciones.coloresCorbatas,
                         onToggleColor = onToggleColor,
-                        onSetTodos = onSetTodosColores
+                        onSetTodos = onSetTodosColores,
+                        onGuardarPrecio = onGuardarPrecioCategoriaGenero
                     )
                     TabOpcionesCatalogo.GENERAL -> ListaGenerosYPliegues(
                         opciones = opciones,
@@ -198,17 +216,111 @@ fun OpcionesCatalogoDialog(
 }
 
 @Composable
+private fun PreciosPorPublicoCard(
+    categoria: CategoriaProducto,
+    opciones: OpcionesCatalogoConfig,
+    moneda: String,
+    onGuardarPrecio: (CategoriaProducto, String, Double?) -> Unit
+) {
+    OutlinedCard(
+        colors = CardDefaults.outlinedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AttachMoney,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Precios por público (${categoria.label})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text(
+                text = "Define un precio distinto para Caballero, Dama, Niño o Niña. Si lo dejas vacío, se usa el precio base del producto.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            val filas = CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.chunked(2)
+            filas.forEach { par ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    par.forEach { genero ->
+                        val valorActual = opciones.obtenerPrecioOverride(categoria, genero)
+                        var texto by remember(categoria.key, genero) {
+                            mutableStateOf(valorActual?.let { formatearNumero(it) }.orEmpty())
+                        }
+                        val habilitado = genero in opciones.generosActivos
+                        OutlinedTextField(
+                            value = texto,
+                            onValueChange = { nuevo ->
+                                texto = nuevo
+                                val parsed = parsearDecimal(nuevo)
+                                onGuardarPrecio(
+                                    categoria,
+                                    genero,
+                                    if (parsed != null && parsed > 0.0) parsed else null
+                                )
+                            },
+                            label = {
+                                Text(if (habilitado) genero else "$genero (oculto)")
+                            },
+                            placeholder = { Text("Base") },
+                            prefix = { Text(moneda) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("price_${categoria.key}_${genero.lowercase()}")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ListaColoresPorCategoria(
     categoria: CategoriaProducto,
+    opciones: OpcionesCatalogoConfig,
+    moneda: String,
     activos: Set<String>,
     onToggleColor: (CategoriaProducto, String, Boolean) -> Unit,
-    onSetTodos: (CategoriaProducto, Boolean) -> Unit
+    onSetTodos: (CategoriaProducto, Boolean) -> Unit,
+    onGuardarPrecio: (CategoriaProducto, String, Double?) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item(key = "precios_${categoria.key}") {
+            PreciosPorPublicoCard(
+                categoria = categoria,
+                opciones = opciones,
+                moneda = moneda,
+                onGuardarPrecio = onGuardarPrecio
+            )
+        }
         item(key = "acciones_${categoria.key}") {
             Row(
                 modifier = Modifier.fillMaxWidth(),

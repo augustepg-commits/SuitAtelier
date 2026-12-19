@@ -95,8 +95,41 @@ data class OpcionesCatalogoConfig(
     val coloresTirantes: Set<String> = CatalogoOpcionesCatalog.DEFAULT_COLORES_TIRANTES,
     val coloresCorbatas: Set<String> = CatalogoOpcionesCatalog.TODOS_COLORES_IDS,
     val generosActivos: Set<String> = CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.toSet(),
-    val plieguesActivos: Set<String> = CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.toSet()
+    val plieguesActivos: Set<String> = CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.toSet(),
+    val preciosPorCategoriaGenero: Map<String, Double> = emptyMap()
 ) {
+    fun clavePrecio(categoria: CategoriaProducto, genero: String): String =
+        "${categoria.key}_${normalizarClaveGenero(genero)}"
+
+    fun obtenerPrecioOverride(categoria: CategoriaProducto, genero: String): Double? {
+        val raw = preciosPorCategoriaGenero[clavePrecio(categoria, genero)] ?: return null
+        return raw.takeIf { it.isFinite() && it > 0.0 }
+    }
+
+    fun resolverPrecioProducto(
+        categoria: CategoriaProducto?,
+        generoSeleccionado: String,
+        precioBase: Double
+    ): Double {
+        if (categoria == null || generoSeleccionado.isBlank()) return precioBase
+        return obtenerPrecioOverride(categoria, generoSeleccionado) ?: precioBase
+    }
+
+    fun conPrecioCategoriaGenero(
+        categoria: CategoriaProducto,
+        genero: String,
+        precio: Double?
+    ): OpcionesCatalogoConfig {
+        val key = clavePrecio(categoria, genero)
+        val limpio = preciosPorCategoriaGenero.toMutableMap()
+        if (precio != null && precio.isFinite() && precio > 0.0) {
+            limpio[key] = precio
+        } else {
+            limpio.remove(key)
+        }
+        return copy(preciosPorCategoriaGenero = limpio)
+    }
+
     fun idsActivosPara(categoria: CategoriaProducto): Set<String> = when (categoria) {
         CategoriaProducto.CORBATINES -> coloresCorbatines
         CategoriaProducto.TIRANTES -> coloresTirantes
@@ -147,6 +180,14 @@ data class OpcionesCatalogoConfig(
     }
 }
 
+fun normalizarClaveGenero(genero: String): String = when (genero.trim().lowercase()) {
+    "caballero" -> "caballero"
+    "dama" -> "dama"
+    "niño", "nino" -> "nino"
+    "niña", "nina" -> "nina"
+    else -> genero.trim().lowercase()
+}
+
 fun defaultOpcionesCatalogoConfig(): OpcionesCatalogoConfig = OpcionesCatalogoConfig()
 
 fun detectarCategoriaProducto(nombre: String): CategoriaProducto? {
@@ -172,6 +213,13 @@ object OpcionesCatalogoSerializer {
             put("corbatas", JSONArray(config.coloresCorbatas.toList().sorted()))
             put("generos", JSONArray(CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.filter { it in config.generosActivos }))
             put("pliegues", JSONArray(CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.filter { it in config.plieguesActivos }))
+            put("precios", JSONObject().apply {
+                config.preciosPorCategoriaGenero.forEach { (k, v) ->
+                    if (v.isFinite() && v > 0.0) {
+                        put(k, v)
+                    }
+                }
+            })
         }
         return root.toString()
     }
@@ -193,12 +241,27 @@ object OpcionesCatalogoSerializer {
             }
         }
 
+        val preciosMap = buildMap<String, Double> {
+            val preciosObj = root.optJSONObject("precios")
+            if (preciosObj != null) {
+                val keys = preciosObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next().trim()
+                    val v = preciosObj.optDouble(k, Double.NaN)
+                    if (k.isNotEmpty() && v.isFinite() && v > 0.0) {
+                        put(k, v)
+                    }
+                }
+            }
+        }
+
         OpcionesCatalogoConfig(
             coloresCorbatines = readSet("corbatines", validColors, validColors),
             coloresTirantes = readSet("tirantes", CatalogoOpcionesCatalog.DEFAULT_COLORES_TIRANTES, validColors),
             coloresCorbatas = readSet("corbatas", validColors, validColors),
             generosActivos = readSet("generos", validGenders, validGenders),
-            plieguesActivos = readSet("pliegues", validPleats, validPleats)
+            plieguesActivos = readSet("pliegues", validPleats, validPleats),
+            preciosPorCategoriaGenero = preciosMap
         )
     }
 }

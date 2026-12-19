@@ -289,6 +289,35 @@ fun PedidoPendienteCard(
                             )
                         }
                     }
+                    if (pedido.comprobantePath.isNotBlank()) {
+                        Surface(
+                            color = if (pedido.pagoRecibido) StatusReadyGreenContainer else StatusWarningAmberContainer,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onVerDetalle(pedido) }
+                                .testTag("order_receipt_badge_${pedido.numeroPedido}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ReceiptLong,
+                                    contentDescription = "Ver comprobante de pago",
+                                    tint = if (pedido.pagoRecibido) StatusReadyGreen else StatusWarningAmber,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (pedido.pagoRecibido) "Comprobante" else "Ver comprobante",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (pedido.pagoRecibido) StatusReadyGreen else StatusWarningAmber
+                                )
+                            }
+                        }
+                    }
                     if (esDelivery || esEnvioNacional || esRetiro) {
                         val badgeBg = when {
                             esDelivery -> StatusWarningAmberContainer

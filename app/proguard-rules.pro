@@ -12,10 +12,32 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep line numbers for crash diagnostics
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve Room entities, DAOs, and database classes
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+
+# Preserve data models serialized manually or mapped to Firestore/JSON
+-keep class com.example.data.local.** { *; }
+-keep class com.example.data.backup.** { *; }
+-keep class com.example.data.repository.MetodosCobroConfig { *; }
+-keep class com.example.data.repository.CuentaNacionalConfig { *; }
+-keep class com.example.data.repository.PagoMovilConfig { *; }
+-keep class com.example.data.repository.BinanceConfig { *; }
+-keep class com.example.data.repository.OpcionesCatalogoConfig { *; }
+-keep class com.example.data.repository.TallerConfig { *; }
+
+# Firebase & Google Credential Manager / Play Services safety
+-dontwarn com.google.firebase.**
+-dontwarn androidx.credentials.**
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class androidx.credentials.playservices.** { *; }
+
+# Keep Android JobService & BroadcastReceiver entry points declared in Manifest
+-keep class com.example.notifications.WebOrdersSyncJobService { *; }
+-keep class com.example.notifications.WebOrdersBootReceiver { *; }
+

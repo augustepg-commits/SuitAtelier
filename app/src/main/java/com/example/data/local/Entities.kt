@@ -69,7 +69,8 @@ data class PedidoEntity(
     val fechaEntregaMillis: Long? = null,
     val etapaProduccion: String = "en_espera",
     val metodoEntrega: String = "retiro",
-    val direccionEntrega: String = ""
+    val direccionEntrega: String = "",
+    val comprobantePath: String = ""
 )
 
 @Entity(

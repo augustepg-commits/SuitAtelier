@@ -186,6 +186,8 @@ object WebOrderNotificationHelper {
             .setStyle(NotificationCompat.BigTextStyle().bigText(content.detalleExpandido))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
 
