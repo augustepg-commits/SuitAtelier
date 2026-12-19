@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -68,9 +70,12 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,6 +85,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
+import com.example.data.local.ProductoEntity
+import com.example.data.repository.resolverColorPedido
 import com.example.ui.theme.PendingOrderDarkAccents
 import com.example.ui.theme.PendingOrderLightAccents
 import com.example.ui.theme.StatusPendingRed
@@ -90,12 +97,15 @@ import com.example.ui.theme.StatusWarningAmber
 import com.example.ui.theme.StatusWarningAmberContainer
 import com.example.util.EstadoFechaEntrega
 import com.example.util.EtapaProduccion
+import com.example.util.ProductoMiniatura
 import com.example.util.etiquetaFechaEntrega
 import com.example.util.evaluarUrgenciaEntrega
 import com.example.util.formatearFecha
 import com.example.util.formatearNumero
 import com.example.util.normalizarFechaDatePickerUtcALocal
 import com.example.util.parsearDecimal
+import java.text.Normalizer
+import java.util.Locale
 import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -105,6 +115,7 @@ fun PedidoPendienteCard(
     itemsPedido: List<PedidoItemEntity>,
     resumenCantidad: Int,
     moneda: String,
+    productos: List<ProductoEntity> = emptyList(),
     onCambiarEstado: (PedidoEntity, Boolean, Boolean) -> Unit,
     onMarcarPagoNoRecibido: (PedidoEntity) -> Unit,
     onActualizarAbono: (PedidoEntity, Double) -> Unit,
@@ -121,6 +132,7 @@ fun PedidoPendienteCard(
     val paletteList = if (isSystemInDarkTheme()) PendingOrderDarkAccents else PendingOrderLightAccents
     val cardAccent = paletteList[abs(pedido.numeroPedido) % paletteList.size]
     var mostrarDatePicker by remember(pedido.id) { mutableStateOf(false) }
+    val productosPorId = remember(productos) { productos.associateBy { it.id } }
 
     Surface(
         shape = MaterialTheme.shapes.medium,
@@ -520,6 +532,16 @@ fun PedidoPendienteCard(
                                 )
                             }
                             for (item in itemsPedido) {
+                                val productoMatch = remember(item.productoId, item.nombreProducto, productosPorId, productos) {
+                                    resolverProductoParaItem(
+                                        item = item,
+                                        productosPorId = productosPorId,
+                                        productos = productos
+                                    )
+                                }
+                                val colorPedido = remember(item.nombreProducto, item.variante) {
+                                    resolverColorPedido(item.nombreProducto, item.variante)
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -541,6 +563,50 @@ fun PedidoPendienteCard(
                                                 color = cardAccent.accent,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .testTag("pending_order_item_thumb_${pedido.numeroPedido}_${item.id}")
+                                        ) {
+                                            ProductoMiniatura(
+                                                imagenPath = productoMatch?.imagenPath.orEmpty(),
+                                                contentDescription = if (colorPedido != null) {
+                                                    "${item.nombreProducto}, color ${colorPedido.nombre}"
+                                                } else {
+                                                    item.nombreProducto
+                                                },
+                                                size = 30.dp,
+                                                modifier = Modifier.align(Alignment.Center)
+                                            )
+                                            if (colorPedido != null) {
+                                                val colorSwatch = parseHexColor(colorPedido.hex)
+                                                val bordeInterno = if (colorSwatch.luminance() > 0.72f) {
+                                                    Color.Black.copy(alpha = 0.35f)
+                                                } else {
+                                                    Color.Black.copy(alpha = 0.18f)
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .size(13.dp)
+                                                        .clip(CircleShape)
+                                                        .background(cardAccent.itemBg)
+                                                        .padding(1.5.dp)
+                                                        .semantics {
+                                                            contentDescription = "Color ${colorPedido.nombre}"
+                                                        }
+                                                        .testTag("pending_order_item_color_${pedido.numeroPedido}_${item.id}")
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .clip(CircleShape)
+                                                            .background(colorSwatch)
+                                                            .border(0.75.dp, bordeInterno, CircleShape)
+                                                    )
+                                                }
+                                            }
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
@@ -960,3 +1026,56 @@ fun PedidoPendienteCard(
         }
     }
 }
+
+private val DIACRITICS_PRODUCTO_REGEX = "\\p{InCombiningDiacriticalMarks}+".toRegex()
+
+private fun normalizarNombreProductoBusqueda(raw: String): String {
+    if (raw.isBlank()) return ""
+    val nfd = Normalizer.normalize(raw, Normalizer.Form.NFD)
+    return DIACRITICS_PRODUCTO_REGEX.replace(nfd, "")
+        .lowercase(Locale.ROOT)
+        .replace("\\s+".toRegex(), " ")
+        .trim()
+}
+
+private fun resolverProductoParaItem(
+    item: PedidoItemEntity,
+    productosPorId: Map<Int, ProductoEntity>,
+    productos: List<ProductoEntity>
+): ProductoEntity? {
+    if (item.productoId > 0) {
+        productosPorId[item.productoId]?.let { return it }
+    }
+    if (productos.isEmpty()) return null
+    val baseItem = normalizarNombreProductoBusqueda(item.nombreProducto.substringBefore(" ("))
+    if (baseItem.isEmpty()) return null
+    val textoCompleto = normalizarNombreProductoBusqueda("${item.nombreProducto} ${item.variante}")
+
+    val exactMatches = productos.filter {
+        normalizarNombreProductoBusqueda(it.nombre) == baseItem
+    }
+    if (exactMatches.isNotEmpty()) {
+        return exactMatches
+            .sortedByDescending { prod ->
+                var score = 0
+                if (prod.imagenPath.isNotBlank()) score += 10
+                val genNorm = normalizarNombreProductoBusqueda(prod.genero)
+                if (genNorm.isNotEmpty() && textoCompleto.contains(genNorm)) score += 5
+                score
+            }
+            .firstOrNull()
+    }
+
+    return productos
+        .filter { prod ->
+            val nombreNorm = normalizarNombreProductoBusqueda(prod.nombre)
+            nombreNorm.isNotEmpty() && (baseItem.startsWith(nombreNorm) || nombreNorm.startsWith(baseItem))
+        }
+        .sortedByDescending { prod ->
+            var score = normalizarNombreProductoBusqueda(prod.nombre).length
+            if (prod.imagenPath.isNotBlank()) score += 100
+            score
+        }
+        .firstOrNull()
+}
+

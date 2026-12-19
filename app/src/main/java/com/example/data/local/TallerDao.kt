@@ -365,10 +365,32 @@ interface TallerDao {
                 val precioAutoritativo = productoLocal.precioVenta.coerceAtLeast(0.0)
                 totalVenta += precioAutoritativo * cantidad
                 totalCosto += costoUnitarioProducto * cantidad
-                val nombreDisplay = if (productoLocal.genero.isNotBlank()) {
-                    "${productoLocal.nombre} (${productoLocal.genero})"
+                val trimmedWebName = linea.nombreProducto.trim()
+                val nombreBase = productoLocal.nombre.trim()
+                val varianteExtra = if (nombreBase.isNotEmpty() && trimmedWebName.startsWith(nombreBase, ignoreCase = true)) {
+                    val resto = trimmedWebName.substring(nombreBase.length).trim()
+                    if (resto.startsWith("(") && resto.endsWith(")") && resto.length > 2) {
+                        resto.substring(1, resto.length - 1).trim()
+                    } else ""
                 } else {
+                    val idxOpen = trimmedWebName.indexOf('(')
+                    val idxClose = trimmedWebName.lastIndexOf(')')
+                    if (idxOpen > 0 && idxClose > idxOpen) {
+                        trimmedWebName.substring(idxOpen + 1, idxClose).trim()
+                    } else ""
+                }
+                val generoEnVariante = listOf("caballero", "dama", "niño", "nino", "niña", "nina")
+                    .any { g -> varianteExtra.contains(g, ignoreCase = true) }
+                val nombreDisplay = if (
+                    productoLocal.genero.isBlank() ||
+                    productoLocal.genero.equals("Varios", ignoreCase = true) ||
+                    productoLocal.genero.equals("Unisex", ignoreCase = true) ||
+                    productoLocal.genero.equals("Todos", ignoreCase = true) ||
+                    generoEnVariante
+                ) {
                     productoLocal.nombre
+                } else {
+                    "${productoLocal.nombre} (${productoLocal.genero})"
                 }
                 listaParaGuardar.add(
                     PedidoItemEntity(
@@ -377,7 +399,8 @@ interface TallerDao {
                         nombreProducto = nombreDisplay,
                         cantidad = cantidad,
                         precioUnitario = precioAutoritativo,
-                        costoMaterialUnitario = costoUnitarioProducto
+                        costoMaterialUnitario = costoUnitarioProducto,
+                        variante = varianteExtra.take(160)
                     )
                 )
             } else {

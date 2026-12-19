@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import com.example.data.local.ProductoEntity
+import java.text.Normalizer
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -377,6 +379,58 @@ fun detectarCategoriaProducto(nombre: String): CategoriaProducto? {
         limpio.contains("tirante") -> CategoriaProducto.TIRANTES
         else -> null
     }
+}
+
+private val DIACRITICS_REGEX = "\\p{InCombiningDiacriticalMarks}+".toRegex()
+
+private fun normalizarTextoColor(raw: String): String {
+    if (raw.isBlank()) return ""
+    val nfd = Normalizer.normalize(raw, Normalizer.Form.NFD)
+    return DIACRITICS_REGEX.replace(nfd, "").lowercase(Locale.ROOT).trim()
+}
+
+private val PALETA_ORDENADA_POR_LONGITUD: List<CatalogColorOption> by lazy {
+    CatalogoOpcionesCatalog.PALETA_COLORES.sortedByDescending { it.nombre.length }
+}
+
+private fun contienePalabraCompleta(textoNorm: String, terminoNorm: String): Boolean {
+    if (textoNorm.isEmpty() || terminoNorm.isEmpty()) return false
+    var startIndex = 0
+    while (startIndex <= textoNorm.length - terminoNorm.length) {
+        val idx = textoNorm.indexOf(terminoNorm, startIndex)
+        if (idx < 0) return false
+        val beforeOk = idx == 0 || !textoNorm[idx - 1].isLetterOrDigit()
+        val endIdx = idx + terminoNorm.length
+        val afterOk = endIdx == textoNorm.length || !textoNorm[endIdx].isLetterOrDigit()
+        if (beforeOk && afterOk) return true
+        startIndex = idx + 1
+    }
+    return false
+}
+
+fun resolverColorPedido(nombreProducto: String, variante: String): CatalogColorOption? {
+    fun buscarEnTexto(texto: String): CatalogColorOption? {
+        val norm = normalizarTextoColor(texto)
+        if (norm.isEmpty()) return null
+        for (color in PALETA_ORDENADA_POR_LONGITUD) {
+            val colorNorm = normalizarTextoColor(color.nombre)
+            if (contienePalabraCompleta(norm, colorNorm)) {
+                return color
+            }
+        }
+        return null
+    }
+
+    if (variante.isNotBlank()) {
+        buscarEnTexto(variante)?.let { return it }
+    }
+    val idxOpen = nombreProducto.indexOf('(')
+    val idxClose = nombreProducto.lastIndexOf(')')
+    if (idxOpen >= 0 && idxClose > idxOpen) {
+        val parentesis = nombreProducto.substring(idxOpen + 1, idxClose)
+        buscarEnTexto(parentesis)?.let { return it }
+    }
+    return buscarEnTexto(nombreProducto)
 }
 
 object OpcionesCatalogoSerializer {
