@@ -437,63 +437,131 @@ main.store-main {
 }
 
 .hero-mosaic-btn {
-  padding: 18px 14px;
+  padding: 16px 12px 15px;
   border: 1px solid rgba(108, 88, 68, 0.14);
-  border-radius: 10px;
+  border-radius: 12px;
   background: #FFFDFB;
   overflow: hidden;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   text-align: center;
-  gap: 6px;
-  min-height: 142px;
+  gap: 5px;
+  min-height: 164px;
   font-family: inherit;
   color: var(--text);
   text-decoration: none;
-  box-shadow: 0 4px 12px rgba(29, 27, 25, 0.12);
-  transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  box-shadow: 0 4px 14px rgba(29, 27, 25, 0.1);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease, border-color 0.22s ease;
 }
 
 @media (min-width: 640px) {
   .hero-mosaic-btn {
-    padding: 24px 18px;
-    min-height: 172px;
-    gap: 8px;
+    padding: 20px 16px 18px;
+    min-height: 198px;
+    gap: 6px;
   }
 }
 
 .hero-mosaic-btn:hover,
 .hero-mosaic-btn:focus-visible {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   background: #FFFFFF;
-  box-shadow: 0 10px 22px rgba(29, 27, 25, 0.18);
+  border-color: rgba(108, 88, 68, 0.28);
+  box-shadow: 0 12px 26px rgba(29, 27, 25, 0.16);
   outline: 2px solid #FFFFFF;
   outline-offset: 2px;
 }
 
-.hero-card-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--surface-low);
-  color: var(--primary);
-  display: inline-flex;
+.hero-card-media {
+  width: 100%;
+  height: 70px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--surface-alt);
+  margin-bottom: 4px;
+  position: relative;
 }
 
-.hero-card-icon svg {
-  width: 22px;
-  height: 22px;
+@media (min-width: 640px) {
+  .hero-card-media {
+    height: 86px;
+    margin-bottom: 6px;
+  }
+}
+
+.hero-card-thumb {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+  mix-blend-mode: multiply;
+  transition: transform 0.28s ease;
+}
+
+.hero-mosaic-btn:hover .hero-card-thumb,
+.hero-mosaic-btn:focus-visible .hero-card-thumb {
+  transform: scale(1.07);
+}
+
+.hero-collage {
+  gap: 0;
+}
+
+.hero-collage-img {
+  position: absolute;
+  width: 46px;
+  height: 62px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 4px 10px rgba(29, 27, 25, 0.18);
+  transition: transform 0.28s ease;
+}
+
+@media (min-width: 640px) {
+  .hero-collage-img {
+    width: 56px;
+    height: 76px;
+  }
+}
+
+.hero-collage-left {
+  transform: translateX(-24px) rotate(-10deg);
+  z-index: 1;
+}
+
+.hero-collage-center {
+  transform: translateY(-2px);
+  z-index: 3;
+}
+
+.hero-collage-right {
+  transform: translateX(24px) rotate(10deg);
+  z-index: 2;
+}
+
+.hero-mosaic-btn:hover .hero-collage-left,
+.hero-mosaic-btn:focus-visible .hero-collage-left {
+  transform: translateX(-30px) rotate(-13deg);
+}
+
+.hero-mosaic-btn:hover .hero-collage-center,
+.hero-mosaic-btn:focus-visible .hero-collage-center {
+  transform: translateY(-5px) scale(1.04);
+}
+
+.hero-mosaic-btn:hover .hero-collage-right,
+.hero-mosaic-btn:focus-visible .hero-collage-right {
+  transform: translateX(30px) rotate(13deg);
 }
 
 .hero-card-title {
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 600;
   color: var(--text);
   line-height: 1.2;
@@ -501,21 +569,23 @@ main.store-main {
 
 @media (min-width: 640px) {
   .hero-card-title {
-    font-size: 1.32rem;
+    font-size: 1.3rem;
   }
 }
 
 .hero-card-sub {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
-  line-height: 1.35;
+  line-height: 1.32;
+  max-width: 18ch;
 }
 
 .hero-card-action {
-  margin-top: 4px;
-  font-size: 0.72rem;
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 0.7rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--primary);
 }
