@@ -546,9 +546,8 @@ private fun CrearPedidoContent(
     }
 
     val precioEfectivo: (ProductoEntity) -> Double = { prod ->
-        val cat = detectarCategoriaProducto(prod.nombre)
-        val genSel = generoSeleccionadoCarrito[prod.id].orEmpty().ifBlank { prod.genero }
-        opcionesCatalogo.resolverPrecioProducto(cat, genSel, prod.precioVenta)
+        val genSel = generoSeleccionadoCarrito[prod.id].orEmpty()
+        opcionesCatalogo.resolverPrecioProductoEspecifico(prod, genSel)
     }
     val subtotal = productos.sumOf { prod ->
         (cantidadesCarrito[prod.id] ?: 0) * precioEfectivo(prod)
@@ -697,18 +696,35 @@ private fun CrearPedidoContent(
                                             .padding(horizontal = 8.dp),
                                         horizontalAlignment = Alignment.Start
                                     ) {
+                                        val generosProdResumen = opcionesCatalogo.generosHabilitadosParaProducto(prod)
+                                        val tituloProd = if (com.example.data.repository.esGeneroVarios(prod.genero) ||
+                                            opcionesCatalogo.tieneOpcionesPersonalizadas(prod.id)
+                                        ) {
+                                            if (generosProdResumen.isNotEmpty() && generosProdResumen.size <= 2) {
+                                                "${prod.nombre} (${generosProdResumen.joinToString(", ")})"
+                                            } else {
+                                                prod.nombre
+                                            }
+                                        } else {
+                                            "${prod.nombre} (${prod.genero})"
+                                        }
                                         Text(
-                                            text = "${prod.nombre} (${prod.genero})",
+                                            text = tituloProd,
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         val precioUnitarioMostrar = precioEfectivo(prod)
-                                        val genOverrideActivo = remember(prod.nombre, prod.genero, generoSeleccionadoCarrito[prod.id], opcionesCatalogo) {
-                                            val cat = detectarCategoriaProducto(prod.nombre)
-                                            val genSel = generoSeleccionadoCarrito[prod.id].orEmpty().ifBlank { prod.genero }
-                                            if (cat != null && opcionesCatalogo.obtenerPrecioOverride(cat, genSel) != null) genSel else null
+                                        val genOverrideActivo = remember(prod, generoSeleccionadoCarrito[prod.id], opcionesCatalogo) {
+                                            val genSel = generoSeleccionadoCarrito[prod.id].orEmpty().ifBlank {
+                                                if (com.example.data.repository.esGeneroVarios(prod.genero)) "" else prod.genero
+                                            }
+                                            if (genSel.isNotBlank() && opcionesCatalogo.obtenerPrecioOverrideProducto(prod, genSel) != null) {
+                                                genSel
+                                            } else {
+                                                null
+                                            }
                                         }
                                         Text(
                                             text = if (genOverrideActivo != null) {
@@ -757,34 +773,41 @@ private fun CrearPedidoContent(
                                     val categoriaDetectada = remember(prod.nombre) {
                                         detectarCategoriaProducto(prod.nombre)
                                     }
-                                    val coloresDisponibles = remember(categoriaDetectada, opcionesCatalogo) {
-                                        if (categoriaDetectada != null) {
-                                            opcionesCatalogo.coloresActivosPara(categoriaDetectada)
+                                    val mostrarSeccionColores = remember(categoriaDetectada, prod.id, opcionesCatalogo) {
+                                        categoriaDetectada != null || opcionesCatalogo.tieneOpcionesPersonalizadas(prod.id)
+                                    }
+                                    val coloresDisponibles = remember(prod, opcionesCatalogo, mostrarSeccionColores) {
+                                        if (mostrarSeccionColores) {
+                                            opcionesCatalogo.coloresActivosParaProducto(prod)
                                         } else {
                                             emptyList()
                                         }
                                     }
-                                    val generosDisponibles = remember(opcionesCatalogo) {
-                                        opcionesCatalogo.generosHabilitados()
+                                    val generosDisponibles = remember(prod, opcionesCatalogo) {
+                                        opcionesCatalogo.generosHabilitadosParaProducto(prod)
                                     }
-                                    val plieguesDisponibles = remember(opcionesCatalogo) {
-                                        opcionesCatalogo.plieguesHabilitados()
+                                    val plieguesDisponibles = remember(prod, opcionesCatalogo) {
+                                        opcionesCatalogo.plieguesHabilitadosParaProducto(prod)
                                     }
 
                                     val colorActual = colorSeleccionadoCarrito[prod.id].orEmpty()
                                     val generoActual = generoSeleccionadoCarrito[prod.id].orEmpty()
                                     val pliegueActual = pliegueSeleccionadoCarrito[prod.id].orEmpty()
 
-                                    if (categoriaDetectada != null) {
+                                    if (mostrarSeccionColores) {
                                         Text(
-                                            text = "Colores disponibles (${categoriaDetectada.label})",
+                                            text = if (categoriaDetectada != null) {
+                                                "Colores disponibles (${categoriaDetectada.label})"
+                                            } else {
+                                                "Colores disponibles"
+                                            },
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
                                         if (coloresDisponibles.isEmpty()) {
                                             Text(
-                                                text = "No hay colores activos para ${categoriaDetectada.label}. Actívalos en Colores y opciones.",
+                                                text = "No hay colores activos para este artículo. Actívalos en Colores y opciones.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -794,7 +817,6 @@ private fun CrearPedidoContent(
                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 coloresDisponibles.forEach { colorOpt ->
-                                                    val labelColor = "${colorOpt.nombre} (${colorOpt.acabado.label})"
                                                     ColorSwatchChip(
                                                         colorOpt = colorOpt,
                                                         selected = colorActual == colorOpt.id,
@@ -821,9 +843,7 @@ private fun CrearPedidoContent(
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             generosDisponibles.forEach { gen ->
-                                                val precioGen = categoriaDetectada?.let {
-                                                    opcionesCatalogo.obtenerPrecioOverride(it, gen)
-                                                }
+                                                val precioGen = opcionesCatalogo.obtenerPrecioOverrideProducto(prod, gen)
                                                 val etiquetaGen = if (precioGen != null) {
                                                     "$gen • $moneda${formatearNumero(precioGen)}"
                                                 } else {
@@ -1053,14 +1073,16 @@ private fun CrearPedidoContent(
                             if (c > 0) {
                                 val categoriaProd = detectarCategoriaProducto(p.nombre)
                                 val colorId = colorSeleccionadoCarrito[p.id].orEmpty()
-                                val colorObj = if (categoriaProd != null && colorId.isNotBlank()) {
-                                    opcionesCatalogo.coloresActivosPara(categoriaProd).firstOrNull { it.id == colorId }
+                                val colorObj = if (colorId.isNotBlank()) {
+                                    opcionesCatalogo.coloresActivosParaProducto(p).firstOrNull { it.id == colorId }
                                 } else null
+                                val generosPermitidos = opcionesCatalogo.idsGenerosActivosParaProducto(p)
+                                val plieguesPermitidos = opcionesCatalogo.idsPlieguesActivosParaProducto(p)
                                 val partes = buildList {
                                     colorObj?.let { add("${it.nombre} (${it.acabado.label})") }
-                                    generoSeleccionadoCarrito[p.id]?.takeIf { it.isNotBlank() && it in opcionesCatalogo.generosActivos }?.let { add(it) }
+                                    generoSeleccionadoCarrito[p.id]?.takeIf { it.isNotBlank() && it in generosPermitidos }?.let { add(it) }
                                     if (categoriaProd == CategoriaProducto.CORBATINES) {
-                                        pliegueSeleccionadoCarrito[p.id]?.takeIf { it.isNotBlank() && it in opcionesCatalogo.plieguesActivos }?.let { add(it) }
+                                        pliegueSeleccionadoCarrito[p.id]?.takeIf { it.isNotBlank() && it in plieguesPermitidos }?.let { add(it) }
                                     }
                                     val extra = variantesCarrito[p.id].orEmpty().trim()
                                     if (extra.isNotEmpty()) add(extra)

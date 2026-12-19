@@ -171,6 +171,11 @@ class TallerRepository(context: Context) {
         )
     }
 
+    suspend fun actualizarPrecioProducto(producto: ProductoEntity, nuevoPrecioVenta: Double) {
+        if (!nuevoPrecioVenta.isFinite() || nuevoPrecioVenta <= 0.0) return
+        dao.actualizarProducto(producto.copy(precioVenta = nuevoPrecioVenta))
+    }
+
     suspend fun obtenerRecetaDeProducto(productoId: Int): List<RecetaItemEntity> {
         return dao.obtenerRecetaDeProducto(productoId)
     }

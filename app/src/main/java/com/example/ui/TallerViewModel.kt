@@ -446,6 +446,47 @@ class TallerViewModel(
         repository.guardarOpcionesCatalogo(actual.conPrecioCategoriaGenero(categoria, genero, precio))
     }
 
+    fun toggleColorProducto(producto: ProductoEntity, colorId: String, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conColorProductoToggled(producto, colorId, activo))
+    }
+
+    fun setTodosColoresProducto(producto: ProductoEntity, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conTodosColoresProducto(producto, activo))
+        val accion = if (activo) "activados" else "desactivados"
+        emitirMensaje("Todos los colores de '${producto.nombre}' $accion.")
+    }
+
+    fun toggleGeneroProducto(producto: ProductoEntity, genero: String, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conGeneroProductoToggled(producto, genero, activo))
+    }
+
+    fun togglePliegueProducto(producto: ProductoEntity, pliegue: String, activo: Boolean) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conPliegueProductoToggled(producto, pliegue, activo))
+    }
+
+    fun actualizarPrecioProducto(producto: ProductoEntity, nuevoPrecio: Double) {
+        if (!nuevoPrecio.isFinite() || nuevoPrecio <= 0.0) return
+        if (kotlin.math.abs(nuevoPrecio - producto.precioVenta) < 0.0001) return
+        viewModelScope.launch {
+            repository.actualizarPrecioProducto(producto, nuevoPrecio)
+        }
+    }
+
+    fun guardarPrecioProductoGenero(productoId: Int, genero: String, precio: Double?) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.conPrecioProductoGenero(productoId, genero, precio))
+    }
+
+    fun restablecerOpcionesProducto(producto: ProductoEntity) {
+        val actual = repository.opcionesCatalogo.value
+        repository.guardarOpcionesCatalogo(actual.limpiarOpcionesProducto(producto.id))
+        emitirMensaje("'${producto.nombre}' volvió a usar las opciones predeterminadas.")
+    }
+
     fun prepararCierreSesion() {
         WebOrdersSyncScheduler.syncSchedule(appContext, false)
         webStoreCoordinator?.detener()
@@ -651,6 +692,10 @@ class TallerViewModel(
     fun eliminarProductoConReceta(producto: ProductoEntity) {
         viewModelScope.launch {
             repository.eliminarProductoConReceta(producto.id)
+            val opcionesActuales = repository.opcionesCatalogo.value
+            if (opcionesActuales.tieneOpcionesPersonalizadas(producto.id)) {
+                repository.guardarOpcionesCatalogo(opcionesActuales.limpiarOpcionesProducto(producto.id))
+            }
             eliminarArchivoImagenSiExiste(producto.imagenPath)
             controlState.update { it.copy(productoAEditar = null) }
             emitirMensaje("Se eliminó '${producto.nombre} (${producto.genero})' y su receta.")

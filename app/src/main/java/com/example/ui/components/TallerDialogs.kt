@@ -947,7 +947,10 @@ fun DialogoEditarProductoReceta(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     FilterChip(
                         selected = genero == "Caballero",
                         onClick = { genero = "Caballero" },
@@ -967,6 +970,12 @@ fun DialogoEditarProductoReceta(
                         selected = genero == "Niña",
                         onClick = { genero = "Niña" },
                         label = { Text("Niña") }
+                    )
+                    FilterChip(
+                        selected = genero.equals("Varios", ignoreCase = true) ||
+                            genero.equals("Unisex", ignoreCase = true),
+                        onClick = { genero = "Varios" },
+                        label = { Text("Varios públicos") }
                     )
                 }
                 OutlinedTextField(

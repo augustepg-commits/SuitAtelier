@@ -55,7 +55,8 @@ const state = {
     corbatas: [],
     generos: ["Caballero", "Dama", "Niño", "Niña"],
     pliegues: ["1 pliegue", "2 pliegues"],
-    precios: {}
+    precios: {},
+    productos: {}
   },
   orderSubmitted: false,
   submitting: false,
@@ -110,7 +111,9 @@ state.catalogOptions = {
   tirantes: [...DEFAULT_TIRANTES_IDS],
   corbatas: [...ALL_COLOR_IDS],
   generos: [...ALL_GENDERS],
-  pliegues: [...ALL_PLEATS]
+  pliegues: [...ALL_PLEATS],
+  precios: {},
+  productos: {}
 };
 
 function detectProductCategory(nombre) {
@@ -121,6 +124,11 @@ function detectProductCategory(nombre) {
   if (s.includes("corbata")) return "corbatas";
   if (s.includes("tirante")) return "tirantes";
   return null;
+}
+
+function isMultiGenderLabel(genero) {
+  const s = String(genero || "").trim().toLowerCase();
+  return s === "varios" || s === "unisex" || s === "todos";
 }
 
 function normalizeGenderKey(genero) {
@@ -139,7 +147,8 @@ function parseCatalogOptions(rawJson) {
     corbatas: [...ALL_COLOR_IDS],
     generos: [...ALL_GENDERS],
     pliegues: [...ALL_PLEATS],
-    precios: {}
+    precios: {},
+    productos: {}
   };
   if (!rawJson || typeof rawJson !== "string") return fallback;
   try {
@@ -155,17 +164,66 @@ function parseCatalogOptions(rawJson) {
         }
       }
     }
+    const productos = {};
+    if (obj.productos && typeof obj.productos === "object") {
+      for (const [idKey, item] of Object.entries(obj.productos)) {
+        const cleanId = String(idKey || "").trim();
+        if (!/^\d+$/.test(cleanId) || !item || typeof item !== "object") continue;
+        const entry = {};
+        if (Array.isArray(item.colores)) {
+          entry.colores = item.colores
+            .map((x) => String(x || "").trim())
+            .filter((x) => ALL_COLOR_IDS.includes(x));
+        }
+        if (Array.isArray(item.generos)) {
+          entry.generos = item.generos
+            .map((x) => String(x || "").trim())
+            .filter((x) => ALL_GENDERS.includes(x));
+        }
+        if (Array.isArray(item.pliegues)) {
+          entry.pliegues = item.pliegues
+            .map((x) => String(x || "").trim())
+            .filter((x) => ALL_PLEATS.includes(x));
+        }
+        if (item.precios && typeof item.precios === "object") {
+          const pMap = {};
+          for (const [pk, pv] of Object.entries(item.precios)) {
+            const num = Number(pv);
+            if (pk && Number.isFinite(num) && num > 0) {
+              pMap[String(pk).trim()] = num;
+            }
+          }
+          if (Object.keys(pMap).length > 0) {
+            entry.precios = pMap;
+          }
+        }
+        if (
+          entry.colores !== undefined ||
+          entry.generos !== undefined ||
+          entry.pliegues !== undefined ||
+          entry.precios
+        ) {
+          productos[cleanId] = entry;
+        }
+      }
+    }
     return {
       corbatines: pick(obj.corbatines, ALL_COLOR_IDS, fallback.corbatines),
       tirantes: pick(obj.tirantes, ALL_COLOR_IDS, fallback.tirantes),
       corbatas: pick(obj.corbatas, ALL_COLOR_IDS, fallback.corbatas),
       generos: pick(obj.generos, ALL_GENDERS, fallback.generos),
       pliegues: pick(obj.pliegues, ALL_PLEATS, fallback.pliegues),
-      precios
+      precios,
+      productos
     };
   } catch (_) {
     return fallback;
   }
+}
+
+function getProductOverride(product) {
+  if (!product || product.localId === undefined || product.localId === null) return null;
+  return (state.catalogOptions.productos || {})[String(product.localId)] || null;
 }
 
 function getPriceOverrideFor(cat, genero) {
@@ -175,11 +233,22 @@ function getPriceOverrideFor(cat, genero) {
   return Number.isFinite(val) && val > 0 ? val : null;
 }
 
-function getEffectiveUnitPrice(product) {
+function getPriceOverrideForProduct(product, genero) {
+  if (!product || !genero) return null;
+  const ov = getProductOverride(product);
+  if (ov && ov.precios) {
+    const direct = Number(ov.precios[normalizeGenderKey(genero)]);
+    if (Number.isFinite(direct) && direct > 0) return direct;
+  }
   const cat = detectProductCategory(product.nombre);
+  return getPriceOverrideFor(cat, genero);
+}
+
+function getEffectiveUnitPrice(product) {
   const sel = getSelectedVariantObj(product.localId);
-  const activeGenero = sel.genero || product.genero || "";
-  const override = getPriceOverrideFor(cat, activeGenero);
+  const baseGenero = isMultiGenderLabel(product.genero) ? "" : (product.genero || "");
+  const activeGenero = sel.genero || baseGenero;
+  const override = getPriceOverrideForProduct(product, activeGenero);
   return override !== null ? override : Number(product.precioVenta || 0);
 }
 
@@ -187,6 +256,32 @@ function getEnabledColorsForCategory(cat) {
   if (!cat) return [];
   const activeIds = new Set(state.catalogOptions[cat] || []);
   return CATALOG_COLORS.filter((c) => activeIds.has(c.id));
+}
+
+function getEnabledColorsForProduct(product) {
+  const ov = getProductOverride(product);
+  if (ov && Array.isArray(ov.colores)) {
+    const activeIds = new Set(ov.colores);
+    return CATALOG_COLORS.filter((c) => activeIds.has(c.id));
+  }
+  const cat = detectProductCategory(product.nombre);
+  return getEnabledColorsForCategory(cat);
+}
+
+function getEnabledGendersForProduct(product) {
+  const ov = getProductOverride(product);
+  if (ov && Array.isArray(ov.generos)) {
+    return ov.generos;
+  }
+  return state.catalogOptions.generos || [];
+}
+
+function getEnabledPleatsForProduct(product) {
+  const ov = getProductOverride(product);
+  if (ov && Array.isArray(ov.pliegues)) {
+    return ov.pliegues;
+  }
+  return state.catalogOptions.pliegues || [];
 }
 
 function getSelectedVariantObj(localId) {
@@ -205,14 +300,16 @@ function formatItemVariantParts(product) {
   const sel = getSelectedVariantObj(product.localId);
   const cat = detectProductCategory(product.nombre);
   const parts = [];
-  if (cat && sel.colorId) {
-    const colorObj = getEnabledColorsForCategory(cat).find((c) => c.id === sel.colorId);
+  if (sel.colorId) {
+    const colorObj = getEnabledColorsForProduct(product).find((c) => c.id === sel.colorId);
     if (colorObj) parts.push(`${colorObj.nombre} (${colorObj.acabado})`);
   }
-  if (sel.genero && state.catalogOptions.generos.includes(sel.genero)) {
+  const allowedGenders = getEnabledGendersForProduct(product);
+  if (sel.genero && allowedGenders.includes(sel.genero)) {
     parts.push(sel.genero);
   }
-  if (cat === "corbatines" && sel.pliegue && state.catalogOptions.pliegues.includes(sel.pliegue)) {
+  const allowedPleats = getEnabledPleatsForProduct(product);
+  if (cat === "corbatines" && sel.pliegue && allowedPleats.includes(sel.pliegue)) {
     parts.push(sel.pliegue);
   }
   return parts;
@@ -628,9 +725,11 @@ function renderCatalog() {
   const term = state.search.trim().toLowerCase();
   const filtered = state.products.filter((p) => {
     if (!term) return true;
+    const enabledGenders = getEnabledGendersForProduct(p);
     return (
       p.nombre.toLowerCase().includes(term) ||
-      p.genero.toLowerCase().includes(term)
+      p.genero.toLowerCase().includes(term) ||
+      enabledGenders.some((g) => g.toLowerCase().includes(term))
     );
   });
 
@@ -677,10 +776,15 @@ function renderCatalog() {
 
     const top = document.createElement("div");
     top.className = "product-info";
-    if (product.genero) {
+    const productOv = getProductOverride(product);
+    const productGenders = getEnabledGendersForProduct(product);
+    const badgeText = (productOv && Array.isArray(productOv.generos)) || isMultiGenderLabel(product.genero)
+      ? productGenders.join(" · ")
+      : product.genero;
+    if (badgeText) {
       const badge = document.createElement("span");
       badge.className = "product-badge";
-      badge.textContent = product.genero;
+      badge.textContent = badgeText;
       top.appendChild(badge);
     }
     const title = document.createElement("h3");
@@ -722,16 +826,17 @@ function renderCatalog() {
 
     if (qty > 0) {
       const cat = detectProductCategory(product.nombre);
-      const enabledColors = getEnabledColorsForCategory(cat);
-      const enabledGenders = state.catalogOptions.generos || [];
-      const enabledPleats = cat === "corbatines" ? (state.catalogOptions.pliegues || []) : [];
+      const hasCustomColors = Boolean(productOv && Array.isArray(productOv.colores));
+      const enabledColors = getEnabledColorsForProduct(product);
+      const enabledGenders = productGenders;
+      const enabledPleats = cat === "corbatines" ? getEnabledPleatsForProduct(product) : [];
       const currentSel = getSelectedVariantObj(product.localId);
 
       if (enabledColors.length > 0 || enabledGenders.length > 0 || enabledPleats.length > 0) {
         const panel = document.createElement("div");
         panel.className = "variant-panel";
 
-        if (cat && enabledColors.length > 0) {
+        if ((cat || hasCustomColors) && enabledColors.length > 0) {
           const label = document.createElement("p");
           label.className = "variant-group-label";
           label.textContent = "Colores disponibles";
@@ -770,7 +875,7 @@ function renderCatalog() {
             btn.type = "button";
             btn.className = currentSel.genero === gen ? "variant-chip active" : "variant-chip";
             btn.setAttribute("aria-pressed", currentSel.genero === gen ? "true" : "false");
-            const overridePrice = getPriceOverrideFor(cat, gen);
+            const overridePrice = getPriceOverrideForProduct(product, gen);
             btn.textContent = overridePrice !== null ? `${gen} • ${formatMoney(overridePrice)}` : gen;
             btn.addEventListener("click", () => setVariantField(product.localId, "genero", gen));
             wrap.appendChild(btn);
@@ -2177,8 +2282,9 @@ function renderSummaryInto(container, selected, total, extra = {}) {
     const row = document.createElement("div");
     row.className = "summary-row";
     const left = document.createElement("span");
+    const hasGenderInVariant = variantParts.some((vp) => ALL_GENDERS.includes(vp));
     const baseParts = [];
-    if (product.genero && !variantParts.includes(product.genero)) {
+    if (product.genero && !isMultiGenderLabel(product.genero) && !hasGenderInVariant) {
       baseParts.push(product.genero);
     }
     const metaParts = [...baseParts, ...variantParts];
@@ -2842,8 +2948,9 @@ el.orderForm.addEventListener("submit", async (e) => {
     }));
 
     const itemsPayload = selectedSnapshot.map(({ product, qty, unitPrice, variantParts }) => {
+      const hasGenderInVariant = variantParts.some((vp) => ALL_GENDERS.includes(vp));
       const baseParts = [];
-      if (product.genero && !variantParts.includes(product.genero)) {
+      if (product.genero && !isMultiGenderLabel(product.genero) && !hasGenderInVariant) {
         baseParts.push(product.genero);
       }
       const metaParts = [...baseParts, ...variantParts];

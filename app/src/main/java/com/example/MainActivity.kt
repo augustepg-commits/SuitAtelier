@@ -895,6 +895,7 @@ fun AppTallerCorbatinesYTirantes(
                                     productos = uiState.productos,
                                     recetas = uiState.recetas,
                                     moneda = uiState.simboloMoneda,
+                                    opcionesCatalogo = uiState.opcionesCatalogo,
                                     onCrearProducto = viewModel::crearProducto,
                                     onAbrirEditarProducto = viewModel::abrirEditarProducto,
                                     onAbrirOpcionesCatalogo = { mostrarOpcionesCatalogo = true }
@@ -1086,12 +1087,16 @@ fun AppTallerCorbatinesYTirantes(
     if (mostrarOpcionesCatalogo) {
         OpcionesCatalogoDialog(
             opciones = uiState.opcionesCatalogo,
+            productos = uiState.productos,
+            recetas = uiState.recetas,
             moneda = uiState.simboloMoneda,
-            onToggleColor = viewModel::toggleColorCategoria,
-            onSetTodosColores = viewModel::setTodosColoresCategoria,
-            onToggleGenero = viewModel::toggleGeneroCatalogo,
-            onTogglePliegue = viewModel::togglePliegueCatalogo,
-            onGuardarPrecioCategoriaGenero = viewModel::guardarPrecioCategoriaGenero,
+            onToggleColorProducto = viewModel::toggleColorProducto,
+            onSetTodosColoresProducto = viewModel::setTodosColoresProducto,
+            onToggleGeneroProducto = viewModel::toggleGeneroProducto,
+            onTogglePliegueProducto = viewModel::togglePliegueProducto,
+            onActualizarPrecioBaseProducto = viewModel::actualizarPrecioProducto,
+            onGuardarPrecioProductoGenero = viewModel::guardarPrecioProductoGenero,
+            onRestablecerOpcionesProducto = viewModel::restablecerOpcionesProducto,
             onCerrar = { mostrarOpcionesCatalogo = false }
         )
     }

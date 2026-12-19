@@ -236,11 +236,24 @@ interface TallerDao {
                 ?: producto.precioVenta
             subtotalVenta += precioUnitarioFinal * linea.cantidad
             totalCosto += costoUnitarioProducto * linea.cantidad
+            val generoEnVariante = listOf("caballero", "dama", "niño", "nino", "niña", "nina")
+                .any { g -> linea.variante.contains(g, ignoreCase = true) }
+            val nombreLinea = if (
+                producto.genero.isBlank() ||
+                producto.genero.equals("Varios", ignoreCase = true) ||
+                producto.genero.equals("Unisex", ignoreCase = true) ||
+                producto.genero.equals("Todos", ignoreCase = true) ||
+                generoEnVariante
+            ) {
+                producto.nombre
+            } else {
+                "${producto.nombre} (${producto.genero})"
+            }
             listaParaGuardar.add(
                 PedidoItemEntity(
                     pedidoId = 0,
                     productoId = producto.id,
-                    nombreProducto = "${producto.nombre} (${producto.genero})",
+                    nombreProducto = nombreLinea,
                     cantidad = linea.cantidad,
                     precioUnitario = precioUnitarioFinal,
                     costoMaterialUnitario = costoUnitarioProducto,

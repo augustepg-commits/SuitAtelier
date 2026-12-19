@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import com.example.data.local.ProductoEntity
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,8 +23,19 @@ data class CatalogColorOption(
     val hex: String
 )
 
+data class OpcionesProductoConfig(
+    val colores: Set<String>? = null,
+    val generos: Set<String>? = null,
+    val pliegues: Set<String>? = null,
+    val preciosPorGenero: Map<String, Double> = emptyMap()
+) {
+    val estaVacia: Boolean
+        get() = colores == null && generos == null && pliegues == null && preciosPorGenero.isEmpty()
+}
+
 object CatalogoOpcionesCatalog {
     val GENEROS_DISPONIBLES: List<String> = listOf("Caballero", "Dama", "Niño", "Niña")
+    const val GENERO_VARIOS: String = "Varios"
     val PLIEGUES_DISPONIBLES: List<String> = listOf("1 pliegue", "2 pliegues")
 
     val PALETA_COLORES: List<CatalogColorOption> = listOf(
@@ -96,7 +108,8 @@ data class OpcionesCatalogoConfig(
     val coloresCorbatas: Set<String> = CatalogoOpcionesCatalog.TODOS_COLORES_IDS,
     val generosActivos: Set<String> = CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.toSet(),
     val plieguesActivos: Set<String> = CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.toSet(),
-    val preciosPorCategoriaGenero: Map<String, Double> = emptyMap()
+    val preciosPorCategoriaGenero: Map<String, Double> = emptyMap(),
+    val opcionesPorProducto: Map<Int, OpcionesProductoConfig> = emptyMap()
 ) {
     fun clavePrecio(categoria: CategoriaProducto, genero: String): String =
         "${categoria.key}_${normalizarClaveGenero(genero)}"
@@ -113,6 +126,163 @@ data class OpcionesCatalogoConfig(
     ): Double {
         if (categoria == null || generoSeleccionado.isBlank()) return precioBase
         return obtenerPrecioOverride(categoria, generoSeleccionado) ?: precioBase
+    }
+
+    fun overridePara(productoId: Int): OpcionesProductoConfig? =
+        opcionesPorProducto[productoId]?.takeUnless { it.estaVacia }
+
+    fun tieneOpcionesPersonalizadas(productoId: Int): Boolean = overridePara(productoId) != null
+
+    fun idsColoresDefaultParaProducto(producto: ProductoEntity): Set<String> {
+        val cat = detectarCategoriaProducto(producto.nombre)
+        return if (cat != null) idsActivosPara(cat) else CatalogoOpcionesCatalog.TODOS_COLORES_IDS
+    }
+
+    fun idsColoresActivosParaProducto(producto: ProductoEntity): Set<String> {
+        val override = overridePara(producto.id)
+        return override?.colores ?: idsColoresDefaultParaProducto(producto)
+    }
+
+    fun coloresActivosParaProducto(producto: ProductoEntity): List<CatalogColorOption> {
+        val activos = idsColoresActivosParaProducto(producto)
+        return CatalogoOpcionesCatalog.PALETA_COLORES.filter { it.id in activos }
+    }
+
+    fun idsGenerosActivosParaProducto(producto: ProductoEntity): Set<String> {
+        val override = overridePara(producto.id)
+        return override?.generos ?: generosActivos
+    }
+
+    fun generosHabilitadosParaProducto(producto: ProductoEntity): List<String> {
+        val activos = idsGenerosActivosParaProducto(producto)
+        return CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.filter { it in activos }
+    }
+
+    fun idsPlieguesActivosParaProducto(producto: ProductoEntity): Set<String> {
+        val override = overridePara(producto.id)
+        return override?.pliegues ?: plieguesActivos
+    }
+
+    fun plieguesHabilitadosParaProducto(producto: ProductoEntity): List<String> {
+        val activos = idsPlieguesActivosParaProducto(producto)
+        return CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.filter { it in activos }
+    }
+
+    fun obtenerPrecioOverrideProducto(producto: ProductoEntity, genero: String): Double? {
+        if (genero.isBlank()) return null
+        val keyGen = normalizarClaveGenero(genero)
+        val precioDirecto = overridePara(producto.id)
+            ?.preciosPorGenero
+            ?.get(keyGen)
+            ?.takeIf { it.isFinite() && it > 0.0 }
+        if (precioDirecto != null) return precioDirecto
+        val cat = detectarCategoriaProducto(producto.nombre) ?: return null
+        return obtenerPrecioOverride(cat, genero)
+    }
+
+    fun obtenerPrecioDirectoProducto(productoId: Int, genero: String): Double? {
+        if (genero.isBlank()) return null
+        return overridePara(productoId)
+            ?.preciosPorGenero
+            ?.get(normalizarClaveGenero(genero))
+            ?.takeIf { it.isFinite() && it > 0.0 }
+    }
+
+    fun resolverPrecioProductoEspecifico(
+        producto: ProductoEntity,
+        generoSeleccionado: String
+    ): Double {
+        val genEfectivo = generoSeleccionado.ifBlank {
+            if (esGeneroVarios(producto.genero)) "" else producto.genero
+        }
+        if (genEfectivo.isBlank()) return producto.precioVenta
+        return obtenerPrecioOverrideProducto(producto, genEfectivo) ?: producto.precioVenta
+    }
+
+    private fun actualizarOverrideProducto(
+        productoId: Int,
+        transform: (OpcionesProductoConfig) -> OpcionesProductoConfig
+    ): OpcionesCatalogoConfig {
+        val actual = opcionesPorProducto[productoId] ?: OpcionesProductoConfig()
+        val modificado = transform(actual)
+        val nuevoMapa = opcionesPorProducto.toMutableMap()
+        if (modificado.estaVacia) {
+            nuevoMapa.remove(productoId)
+        } else {
+            nuevoMapa[productoId] = modificado
+        }
+        return copy(opcionesPorProducto = nuevoMapa)
+    }
+
+    fun conColorProductoToggled(
+        producto: ProductoEntity,
+        colorId: String,
+        activo: Boolean
+    ): OpcionesCatalogoConfig {
+        return actualizarOverrideProducto(producto.id) { current ->
+            val base = (current.colores ?: idsColoresDefaultParaProducto(producto)).toMutableSet()
+            if (activo) base.add(colorId) else base.remove(colorId)
+            val limpio = base.intersect(CatalogoOpcionesCatalog.TODOS_COLORES_IDS)
+            current.copy(colores = limpio)
+        }
+    }
+
+    fun conTodosColoresProducto(
+        producto: ProductoEntity,
+        activo: Boolean
+    ): OpcionesCatalogoConfig {
+        val nuevoSet = if (activo) CatalogoOpcionesCatalog.TODOS_COLORES_IDS else emptySet()
+        return actualizarOverrideProducto(producto.id) { current ->
+            current.copy(colores = nuevoSet)
+        }
+    }
+
+    fun conGeneroProductoToggled(
+        producto: ProductoEntity,
+        genero: String,
+        activo: Boolean
+    ): OpcionesCatalogoConfig {
+        return actualizarOverrideProducto(producto.id) { current ->
+            val base = (current.generos ?: generosActivos).toMutableSet()
+            if (activo) base.add(genero) else base.remove(genero)
+            val limpio = base.intersect(CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.toSet())
+            current.copy(generos = limpio)
+        }
+    }
+
+    fun conPliegueProductoToggled(
+        producto: ProductoEntity,
+        pliegue: String,
+        activo: Boolean
+    ): OpcionesCatalogoConfig {
+        return actualizarOverrideProducto(producto.id) { current ->
+            val base = (current.pliegues ?: plieguesActivos).toMutableSet()
+            if (activo) base.add(pliegue) else base.remove(pliegue)
+            val limpio = base.intersect(CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.toSet())
+            current.copy(pliegues = limpio)
+        }
+    }
+
+    fun conPrecioProductoGenero(
+        productoId: Int,
+        genero: String,
+        precio: Double?
+    ): OpcionesCatalogoConfig {
+        val key = normalizarClaveGenero(genero)
+        return actualizarOverrideProducto(productoId) { current ->
+            val nuevoPrecios = current.preciosPorGenero.toMutableMap()
+            if (precio != null && precio.isFinite() && precio > 0.0) {
+                nuevoPrecios[key] = precio
+            } else {
+                nuevoPrecios.remove(key)
+            }
+            current.copy(preciosPorGenero = nuevoPrecios)
+        }
+    }
+
+    fun limpiarOpcionesProducto(productoId: Int): OpcionesCatalogoConfig {
+        if (!opcionesPorProducto.containsKey(productoId)) return this
+        return copy(opcionesPorProducto = opcionesPorProducto - productoId)
     }
 
     fun conPrecioCategoriaGenero(
@@ -180,6 +350,11 @@ data class OpcionesCatalogoConfig(
     }
 }
 
+fun esGeneroVarios(genero: String): Boolean {
+    val clean = genero.trim().lowercase()
+    return clean == "varios" || clean == "unisex" || clean == "todos"
+}
+
 fun normalizarClaveGenero(genero: String): String = when (genero.trim().lowercase()) {
     "caballero" -> "caballero"
     "dama" -> "dama"
@@ -207,7 +382,7 @@ fun detectarCategoriaProducto(nombre: String): CategoriaProducto? {
 object OpcionesCatalogoSerializer {
     fun toJsonString(config: OpcionesCatalogoConfig): String {
         val root = JSONObject().apply {
-            put("v", 1)
+            put("v", 2)
             put("corbatines", JSONArray(config.coloresCorbatines.toList().sorted()))
             put("tirantes", JSONArray(config.coloresTirantes.toList().sorted()))
             put("corbatas", JSONArray(config.coloresCorbatas.toList().sorted()))
@@ -220,6 +395,42 @@ object OpcionesCatalogoSerializer {
                     }
                 }
             })
+            val productosObj = JSONObject()
+            config.opcionesPorProducto.toSortedMap().forEach { (prodId, prodOpt) ->
+                if (prodId > 0 && !prodOpt.estaVacia) {
+                    val itemObj = JSONObject()
+                    prodOpt.colores?.let { cols ->
+                        itemObj.put("colores", JSONArray(cols.toList().sorted()))
+                    }
+                    prodOpt.generos?.let { gens ->
+                        itemObj.put(
+                            "generos",
+                            JSONArray(CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.filter { it in gens })
+                        )
+                    }
+                    prodOpt.pliegues?.let { plis ->
+                        itemObj.put(
+                            "pliegues",
+                            JSONArray(CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.filter { it in plis })
+                        )
+                    }
+                    if (prodOpt.preciosPorGenero.isNotEmpty()) {
+                        val preciosObj = JSONObject()
+                        prodOpt.preciosPorGenero.forEach { (k, v) ->
+                            if (v.isFinite() && v > 0.0) preciosObj.put(k, v)
+                        }
+                        if (preciosObj.length() > 0) {
+                            itemObj.put("precios", preciosObj)
+                        }
+                    }
+                    if (itemObj.length() > 0) {
+                        productosObj.put(prodId.toString(), itemObj)
+                    }
+                }
+            }
+            if (productosObj.length() > 0) {
+                put("productos", productosObj)
+            }
         }
         return root.toString()
     }
@@ -230,9 +441,9 @@ object OpcionesCatalogoSerializer {
         val validGenders = CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.toSet()
         val validPleats = CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.toSet()
 
-        fun readSet(key: String, fallback: Set<String>, allowed: Set<String>): Set<String> {
-            if (!root.has(key) || root.isNull(key)) return fallback
-            val arr = root.optJSONArray(key) ?: return fallback
+        fun readSetFrom(obj: JSONObject, key: String, fallback: Set<String>, allowed: Set<String>): Set<String> {
+            if (!obj.has(key) || obj.isNull(key)) return fallback
+            val arr = obj.optJSONArray(key) ?: return fallback
             return buildSet {
                 for (i in 0 until arr.length()) {
                     val value = arr.optString(i, "").trim()
@@ -241,13 +452,23 @@ object OpcionesCatalogoSerializer {
             }
         }
 
-        val preciosMap = buildMap<String, Double> {
-            val preciosObj = root.optJSONObject("precios")
-            if (preciosObj != null) {
-                val keys = preciosObj.keys()
+        fun readNullableSetFrom(obj: JSONObject, key: String, allowed: Set<String>): Set<String>? {
+            if (!obj.has(key) || obj.isNull(key)) return null
+            val arr = obj.optJSONArray(key) ?: return null
+            return buildSet {
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i, "").trim()
+                    if (value in allowed) add(value)
+                }
+            }
+        }
+
+        fun readPriceMap(obj: JSONObject?): Map<String, Double> = buildMap {
+            if (obj != null) {
+                val keys = obj.keys()
                 while (keys.hasNext()) {
                     val k = keys.next().trim()
-                    val v = preciosObj.optDouble(k, Double.NaN)
+                    val v = obj.optDouble(k, Double.NaN)
                     if (k.isNotEmpty() && v.isFinite() && v > 0.0) {
                         put(k, v)
                     }
@@ -255,13 +476,42 @@ object OpcionesCatalogoSerializer {
             }
         }
 
+        val preciosMap = readPriceMap(root.optJSONObject("precios"))
+
+        val productosMap = buildMap<Int, OpcionesProductoConfig> {
+            val prodsObj = root.optJSONObject("productos")
+            if (prodsObj != null) {
+                val keys = prodsObj.keys()
+                while (keys.hasNext()) {
+                    val keyStr = keys.next().trim()
+                    val prodId = keyStr.toIntOrNull() ?: continue
+                    if (prodId <= 0) continue
+                    val itemObj = prodsObj.optJSONObject(keyStr) ?: continue
+                    val cols = readNullableSetFrom(itemObj, "colores", validColors)
+                    val gens = readNullableSetFrom(itemObj, "generos", validGenders)
+                    val plis = readNullableSetFrom(itemObj, "pliegues", validPleats)
+                    val preciosProd = readPriceMap(itemObj.optJSONObject("precios"))
+                    val cfg = OpcionesProductoConfig(
+                        colores = cols,
+                        generos = gens,
+                        pliegues = plis,
+                        preciosPorGenero = preciosProd
+                    )
+                    if (!cfg.estaVacia) {
+                        put(prodId, cfg)
+                    }
+                }
+            }
+        }
+
         OpcionesCatalogoConfig(
-            coloresCorbatines = readSet("corbatines", validColors, validColors),
-            coloresTirantes = readSet("tirantes", CatalogoOpcionesCatalog.DEFAULT_COLORES_TIRANTES, validColors),
-            coloresCorbatas = readSet("corbatas", validColors, validColors),
-            generosActivos = readSet("generos", validGenders, validGenders),
-            plieguesActivos = readSet("pliegues", validPleats, validPleats),
-            preciosPorCategoriaGenero = preciosMap
+            coloresCorbatines = readSetFrom(root, "corbatines", validColors, validColors),
+            coloresTirantes = readSetFrom(root, "tirantes", CatalogoOpcionesCatalog.DEFAULT_COLORES_TIRANTES, validColors),
+            coloresCorbatas = readSetFrom(root, "corbatas", validColors, validColors),
+            generosActivos = readSetFrom(root, "generos", validGenders, validGenders),
+            plieguesActivos = readSetFrom(root, "pliegues", validPleats, validPleats),
+            preciosPorCategoriaGenero = preciosMap,
+            opcionesPorProducto = productosMap
         )
     }
 }

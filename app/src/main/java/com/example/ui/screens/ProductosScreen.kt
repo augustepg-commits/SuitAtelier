@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.MaterialEntity
 import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
+import com.example.data.repository.OpcionesCatalogoConfig
+import com.example.data.repository.defaultOpcionesCatalogoConfig
+import com.example.data.repository.esGeneroVarios
 import com.example.ui.components.rememberImageSourcePicker
 import com.example.ui.theme.StatusPendingRed
 import com.example.ui.theme.StatusPendingRedContainer
@@ -74,6 +77,7 @@ fun ProductosScreen(
     productos: List<ProductoEntity>,
     recetas: List<RecetaItemEntity>,
     moneda: String,
+    opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig(),
     onCrearProducto: (String, String, Double, Uri?, List<Pair<Int, Double>>) -> Unit,
     onAbrirEditarProducto: (ProductoEntity) -> Unit,
     onAbrirOpcionesCatalogo: () -> Unit = {}
@@ -94,13 +98,21 @@ fun ProductosScreen(
 
     val materialesPorId = remember(materiales) { materiales.associateBy { it.id } }
 
-    val productosFiltrados = remember(productos, busqueda, generoFiltro) {
+    val productosFiltrados = remember(productos, busqueda, generoFiltro, opcionesCatalogo) {
         val query = busqueda.trim().lowercase()
         productos.filter { prod ->
-            val coincideGenero = generoFiltro == "Todos" || prod.genero.equals(generoFiltro, ignoreCase = true)
+            val generosProd = opcionesCatalogo.generosHabilitadosParaProducto(prod)
+            val coincideGenero = when {
+                generoFiltro == "Todos" -> true
+                prod.genero.equals(generoFiltro, ignoreCase = true) -> true
+                opcionesCatalogo.tieneOpcionesPersonalizadas(prod.id) || esGeneroVarios(prod.genero) ->
+                    generosProd.any { it.equals(generoFiltro, ignoreCase = true) }
+                else -> false
+            }
             val coincideTexto = query.isEmpty() ||
                 prod.nombre.lowercase().contains(query) ||
-                prod.genero.lowercase().contains(query)
+                prod.genero.lowercase().contains(query) ||
+                generosProd.any { it.lowercase().contains(query) }
             coincideGenero && coincideTexto
         }
     }
@@ -308,12 +320,21 @@ fun ProductosScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
 
+                            val tieneCustomOpciones = opcionesCatalogo.tieneOpcionesPersonalizadas(prod.id)
+                            val generosActivosProd = opcionesCatalogo.generosHabilitadosParaProducto(prod)
+                            val coloresActivosProd = opcionesCatalogo.idsColoresActivosParaProducto(prod)
+                            val etiquetaGenero = when {
+                                tieneCustomOpciones || esGeneroVarios(prod.genero) ->
+                                    if (generosActivosProd.isNotEmpty()) generosActivosProd.joinToString(", ") else "Sin público"
+                                else -> prod.genero
+                            }
+
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = prod.genero,
+                                    text = etiquetaGenero,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -336,17 +357,36 @@ fun ProductosScreen(
                                 )
                             }
 
-                            Surface(
-                                color = capBgColor,
-                                shape = MaterialTheme.shapes.extraSmall
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = capTexto,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = capTextColor,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
+                                Surface(
+                                    color = capBgColor,
+                                    shape = MaterialTheme.shapes.extraSmall
+                                ) {
+                                    Text(
+                                        text = capTexto,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = capTextColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                                if (tieneCustomOpciones) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = MaterialTheme.shapes.extraSmall
+                                    ) {
+                                        Text(
+                                            text = "${coloresActivosProd.size} col • ${generosActivosProd.size} púb",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -402,7 +442,10 @@ fun ProductosScreen(
                             .testTag("new_product_name_input")
                     )
 
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         FilterChip(
                             selected = genero == "Caballero",
                             onClick = { genero = "Caballero" },
@@ -427,7 +470,18 @@ fun ProductosScreen(
                             label = { Text("Niña") },
                             modifier = Modifier.testTag("gender_nina_chip")
                         )
+                        FilterChip(
+                            selected = esGeneroVarios(genero),
+                            onClick = { genero = "Varios" },
+                            label = { Text("Varios públicos") },
+                            modifier = Modifier.testTag("gender_varios_chip")
+                        )
                     }
+                    Text(
+                        text = "Tip: si una misma receta sirve para varios públicos y colores, créala como 'Varios públicos' y ajústala en Colores y opciones.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
 
                     OutlinedTextField(
                         value = precioTexto,
