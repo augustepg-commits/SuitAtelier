@@ -3133,6 +3133,14 @@ const GALERIA_PRODUCTOS = [
     ],
     fotos: [
       {
+        src: "./assets/tirante-negro.webp",
+        tag: "Tirante clásico",
+        label: "Herrajes metálicos",
+        fit: "contain",
+        alt: "Tirante clásico color negro con herrajes metálicos ajustables y broches de presión",
+        caption: "Tirante clásico · Herrajes metálicos ajustables y broches de sujeción en variedad de colores"
+      },
+      {
         src: "./assets/tirantes-01-catalogo.webp",
         tag: "Catálogo",
         label: "Liga y tela · Colores disponibles",
@@ -3151,6 +3159,30 @@ const GALERIA_PRODUCTOS = [
       { label: "Doble", precio: "10€" }
     ],
     fotos: [
+      {
+        src: "./assets/corbatin-un-pliegue.webp",
+        tag: "Corbatín 1 pliegue",
+        label: "1 pliegue",
+        fit: "contain",
+        alt: "Corbatín negro de 1 pliegue confeccionado a mano por Giulia Modistería",
+        caption: "Corbatín de 1 pliegue · Banda ajustable y confección artesanal en variedad de colores"
+      },
+      {
+        src: "./assets/corbatin-dos-pliegues.webp",
+        tag: "Corbatín 2 pliegues",
+        label: "2 pliegues",
+        fit: "contain",
+        alt: "Corbatín negro de 2 pliegues confeccionado a mano por Giulia Modistería",
+        caption: "Corbatín de 2 pliegues · Acabado clásico de doble pliegue en variedad de colores"
+      },
+      {
+        src: "./assets/corbatin-femenino.webp",
+        tag: "Corbatín Femenino",
+        label: "Femenino",
+        fit: "contain",
+        alt: "Corbatín femenino satinado negro de lazo confeccionado a mano por Giulia Modistería",
+        caption: "Corbatín Femenino · Diseño de lazo satinado hecho a mano en variedad de colores"
+      },
       {
         src: "./assets/corbatines-01-telas-colores.webp",
         tag: "Telas y colores",
