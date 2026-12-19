@@ -35,8 +35,8 @@
     <string name="web_orders_copy_link">Copiar enlace</string>
     <string name="web_orders_copied_feedback">Enlace copiado al portapapeles.</string>
     <string name="web_orders_share_link">Compartir</string>
-    <string name="web_orders_share_subject">Catálogo de pedidos</string>
-    <string name="web_orders_share_message">Consulta nuestro catálogo y haz tu pedido aquí:\n%1$s</string>
+    <string name="web_orders_share_subject">Giulia Modistería — Catálogo</string>
+    <string name="web_orders_share_message">Consulta el catálogo de Giulia Modistería y haz tu pedido aquí:\n%1$s</string>
     <string name="web_orders_sync_catalog">Actualizar catálogo</string>
     <string name="web_orders_syncing">Sincronizando…</string>
     <string name="web_orders_check_orders">Buscar pedidos nuevos</string>

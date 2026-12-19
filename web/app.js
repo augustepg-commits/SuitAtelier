@@ -16,7 +16,7 @@ const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 const state = {
   storeId: "",
-  storeName: "SuiteAtelier",
+  storeName: "Giulia Modistería",
   currency: "$",
   products: [],
   cart: new Map(),
@@ -2600,8 +2600,12 @@ async function init() {
 
     const storeData = storeSnap.data();
     const rawStoreName = String(storeData.nombreTaller || "").trim();
-    state.storeName = (!rawStoreName || /^taller\s+de\s+corbatines\s+y\s+tirantes$/i.test(rawStoreName))
-      ? "SuiteAtelier"
+    state.storeName = (
+      !rawStoreName ||
+      /^taller\s+de\s+corbatines\s+y\s+tirantes$/i.test(rawStoreName) ||
+      /^suite\s*atelier$/i.test(rawStoreName)
+    )
+      ? "Giulia Modistería"
       : rawStoreName;
     state.currency = storeData.simboloMoneda || "$";
     document.title = `${state.storeName} — Pedidos`;

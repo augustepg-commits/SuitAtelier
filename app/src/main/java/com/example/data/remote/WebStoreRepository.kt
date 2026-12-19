@@ -243,10 +243,16 @@ class WebStoreRepository(
             }
 
             // Write header document last so updatedAt/activa mark a completed catalog sync.
-            val nombrePublico = if (config.nombreTaller.trim().equals(LEGACY_TALLER_NAME, ignoreCase = true)) {
+            val nombreTrim = config.nombreTaller.trim()
+            val nombrePublico = if (
+                nombreTrim.isEmpty() ||
+                nombreTrim.equals(LEGACY_TALLER_NAME, ignoreCase = true) ||
+                nombreTrim.equals("SuiteAtelier", ignoreCase = true) ||
+                nombreTrim.equals("Suite Atelier", ignoreCase = true)
+            ) {
                 DEFAULT_TALLER_NAME
             } else {
-                config.nombreTaller
+                nombreTrim
             }
             val cuentasNacionalesPayload = metodosCobro.cuentasNacionalesActivas
                 .take(20)

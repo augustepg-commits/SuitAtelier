@@ -718,6 +718,7 @@ class TallerRepository(context: Context) {
         private const val DEFAULT_TALLER_NAME = "Giulia Modisteria"
         private const val LEGACY_TALLER_NAME = "Taller de Corbatines y Tirantes"
         private const val LEGACY_SUITE_NAME = "SuiteAtelier"
+        private const val LEGACY_SUITE_SPACE_NAME = "Suite Atelier"
         private const val DEFAULT_CURRENCY = "$"
 
         internal fun normalizarNombreTaller(nombre: String?): String {
@@ -725,7 +726,8 @@ class TallerRepository(context: Context) {
             return if (
                 limpio.isEmpty() ||
                 limpio.equals(LEGACY_TALLER_NAME, ignoreCase = true) ||
-                limpio.equals(LEGACY_SUITE_NAME, ignoreCase = true)
+                limpio.equals(LEGACY_SUITE_NAME, ignoreCase = true) ||
+                limpio.equals(LEGACY_SUITE_SPACE_NAME, ignoreCase = true)
             ) {
                 DEFAULT_TALLER_NAME
             } else {
