@@ -2408,14 +2408,36 @@ async function init() {
     return;
   }
 
+  const LAST_STORE_ID_KEY = "gm_last_store_id_v1";
   const params = new URLSearchParams(window.location.search);
-  const storeId = (params.get("t") || "").trim();
+  const urlStoreId = (params.get("t") || "").trim();
+  const configDefaultStoreId = String(
+    (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.defaultStoreId) ||
+    window.DEFAULT_STORE_ID ||
+    ""
+  ).trim();
+  let rememberedStoreId = "";
+  try {
+    rememberedStoreId = String(window.localStorage.getItem(LAST_STORE_ID_KEY) || "").trim();
+  } catch (_) {}
+
+  const storeId = ID_REGEX.test(urlStoreId)
+    ? urlStoreId
+    : (ID_REGEX.test(configDefaultStoreId)
+        ? configDefaultStoreId
+        : (ID_REGEX.test(rememberedStoreId) ? rememberedStoreId : ""));
+
   if (!ID_REGEX.test(storeId)) {
     showMessage(
       "Enlace incompleto",
       "Falta el identificador del taller (?t=...) al final del enlace. Abre o copia el enlace completo directamente desde la app (Pedido web → Copiar enlace)."
     );
     return;
+  }
+  if (ID_REGEX.test(urlStoreId)) {
+    try {
+      window.localStorage.setItem(LAST_STORE_ID_KEY, urlStoreId);
+    } catch (_) {}
   }
   state.storeId = storeId;
   let hydratedFromCache = false;
@@ -3400,4 +3422,6 @@ const productosCtrl = setupProductosMenuAndGallery(galleryLightbox);
 setupHeroAndSeals(productosCtrl);
 setupClientesLightbox(galleryLightbox);
 setupAutoHideHeader();
+const footerYearEl = document.getElementById("footer-year");
+if (footerYearEl) footerYearEl.textContent = String(new Date().getFullYear());
 init();
