@@ -120,8 +120,16 @@ state.catalogOptions = {
   generos: [...ALL_GENDERS],
   pliegues: [...ALL_PLEATS],
   precios: {},
-  productos: {}
+  productos: {},
+  coloresPersonalizados: []
 };
+
+function getAllCatalogColors() {
+  const custom = Array.isArray(state.catalogOptions?.coloresPersonalizados)
+    ? state.catalogOptions.coloresPersonalizados
+    : [];
+  return custom.length > 0 ? [...CATALOG_COLORS, ...custom] : CATALOG_COLORS;
+}
 
 function detectProductCategory(nombre) {
   const s = String(nombre || "").trim().toLowerCase();
@@ -155,11 +163,42 @@ function parseCatalogOptions(rawJson) {
     generos: [...ALL_GENDERS],
     pliegues: [...ALL_PLEATS],
     precios: {},
-    productos: {}
+    productos: {},
+    coloresPersonalizados: []
   };
   if (!rawJson || typeof rawJson !== "string") return fallback;
   try {
     const obj = JSON.parse(rawJson);
+    const seenIds = new Set(ALL_COLOR_IDS);
+    const coloresPersonalizados = [];
+    if (Array.isArray(obj.coloresPersonalizados)) {
+      const finishMap = {
+        satinado: "Satinado",
+        mate: "Mate",
+        brillante: "Brillante"
+      };
+      for (const item of obj.coloresPersonalizados) {
+        if (coloresPersonalizados.length >= 100) break;
+        if (!item || typeof item !== "object") continue;
+        const id = String(item.id || "").trim();
+        if (!/^[a-z0-9_]{3,64}$/.test(id) || seenIds.has(id)) continue;
+        const nombre = String(item.nombre || "").trim().replace(/\s+/g, " ").slice(0, 40);
+        if (!nombre) continue;
+        const hexClean = String(item.hex || "").trim().replace(/^#/, "");
+        if (!/^[0-9a-fA-F]{6}$/.test(hexClean)) continue;
+        const acabadoKey = String(item.acabado || "").trim().toLowerCase();
+        const acabado = finishMap[acabadoKey] || "Satinado";
+        seenIds.add(id);
+        coloresPersonalizados.push({
+          id,
+          nombre,
+          acabado,
+          hex: `#${hexClean.toUpperCase()}`,
+          esPersonalizado: true
+        });
+      }
+    }
+    const validColorIds = Array.from(seenIds);
     const pick = (arr, allowed, fb) =>
       Array.isArray(arr) ? arr.map((x) => String(x || "").trim()).filter((x) => allowed.includes(x)) : fb;
     const precios = {};
@@ -180,7 +219,7 @@ function parseCatalogOptions(rawJson) {
         if (Array.isArray(item.colores)) {
           entry.colores = item.colores
             .map((x) => String(x || "").trim())
-            .filter((x) => ALL_COLOR_IDS.includes(x));
+            .filter((x) => validColorIds.includes(x));
         }
         if (Array.isArray(item.generos)) {
           entry.generos = item.generos
@@ -215,13 +254,14 @@ function parseCatalogOptions(rawJson) {
       }
     }
     return {
-      corbatines: pick(obj.corbatines, ALL_COLOR_IDS, fallback.corbatines),
-      tirantes: pick(obj.tirantes, ALL_COLOR_IDS, fallback.tirantes),
-      corbatas: pick(obj.corbatas, ALL_COLOR_IDS, fallback.corbatas),
+      corbatines: pick(obj.corbatines, validColorIds, fallback.corbatines),
+      tirantes: pick(obj.tirantes, validColorIds, fallback.tirantes),
+      corbatas: pick(obj.corbatas, validColorIds, fallback.corbatas),
       generos: pick(obj.generos, ALL_GENDERS, fallback.generos),
       pliegues: pick(obj.pliegues, ALL_PLEATS, fallback.pliegues),
       precios,
-      productos
+      productos,
+      coloresPersonalizados
     };
   } catch (_) {
     return fallback;
@@ -351,14 +391,14 @@ function getEffectiveUnitPrice(product) {
 function getEnabledColorsForCategory(cat) {
   if (!cat) return [];
   const activeIds = new Set(state.catalogOptions[cat] || []);
-  return CATALOG_COLORS.filter((c) => activeIds.has(c.id));
+  return getAllCatalogColors().filter((c) => activeIds.has(c.id));
 }
 
 function getEnabledColorsForProduct(product) {
   const ov = getProductOverride(product);
   if (ov && Array.isArray(ov.colores)) {
     const activeIds = new Set(ov.colores);
-    return CATALOG_COLORS.filter((c) => activeIds.has(c.id));
+    return getAllCatalogColors().filter((c) => activeIds.has(c.id));
   }
   const cat = detectProductCategory(product.nombre);
   return getEnabledColorsForCategory(cat);
@@ -1675,7 +1715,7 @@ async function selectDeliveryDestination(lat, lng, providedAddress = "") {
     };
     const dest = { lat: state.deliveryLat, lng: state.deliveryLng };
     const route = await computeTrafficRoute(origin, dest);
-    // Secret pricing tariff (never displayed or exposed to the customer)
+    // Base client-side delivery estimate (validated again when imported into the Android app)
     const km = Math.max(0, route.distanceMeters / 1000);
     const computedFee = km > 0 ? Math.max(1.5, km / 2) : 0;
     state.deliveryDistanciaKm = Number(km.toFixed(2));
@@ -1938,17 +1978,23 @@ const RATES_CACHE_TTL_MS = 10 * 60 * 1000;
 const STORE_CACHE_PREFIX = "gm_store_cache_v1_";
 const STORE_CACHE_TTL_MS = 5 * 60 * 1000;
 
-function readJsonCache(key, maxAgeMs) {
+function readJsonCacheEntry(key, maxAgeMs) {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || !Number.isFinite(parsed.savedAt)) return null;
     if (maxAgeMs > 0 && Date.now() - parsed.savedAt > maxAgeMs) return null;
-    return parsed.data || null;
+    if (!parsed.data) return null;
+    return { savedAt: parsed.savedAt, data: parsed.data };
   } catch (_) {
     return null;
   }
+}
+
+function readJsonCache(key, maxAgeMs) {
+  const entry = readJsonCacheEntry(key, maxAgeMs);
+  return entry ? entry.data : null;
 }
 
 function writeJsonCache(key, data) {
@@ -1959,12 +2005,24 @@ function writeJsonCache(key, data) {
   }
 }
 
-async function fetchLiveBcvEuroRate(manualRefresh = false) {
+function removeJsonCache(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch (_) {
+    // Ignorar si el almacenamiento local está restringido
+  }
+}
+
+async function fetchLiveBcvEuroRate(manualRefresh = false, storeHint = null) {
   if (manualRefresh) {
     el.bcvRateLabel.textContent = "Consultando tasas actualizadas…";
   } else {
-    const cachedRates = readJsonCache(RATES_CACHE_KEY, RATES_CACHE_TTL_MS);
-    if (cachedRates && Number(cachedRates.euro) > 0) {
+    const cachedEntry = readJsonCacheEntry(RATES_CACHE_KEY, RATES_CACHE_TTL_MS);
+    const storeUpdatedMs = Number(storeHint && storeHint.storeUpdatedMs) || 0;
+    const storeHasRate = Number(storeHint && storeHint.storeRate) > 0;
+    const cacheIsFresherThanStore = cachedEntry && (!storeHasRate || cachedEntry.savedAt >= storeUpdatedMs);
+    if (cacheIsFresherThanStore && Number(cachedEntry.data.euro) > 0) {
+      const cachedRates = cachedEntry.data;
       state.bcvEuroRate = Number(cachedRates.euro);
       state.bcvEuroUpdated = String(cachedRates.euroUpdated || "");
       state.bcvEuroSource = String(cachedRates.source || "cache");
@@ -2067,6 +2125,14 @@ async function fetchLiveBcvEuroRate(manualRefresh = false) {
             formatShortTimestamp(json && (json.last_update || json.fechaActualizacion)) ||
             new Date().toLocaleDateString("es-VE");
           state.bcvEuroSource = ep.label;
+          writeJsonCache(RATES_CACHE_KEY, {
+            euro: state.bcvEuroRate,
+            euroUpdated: state.bcvEuroUpdated,
+            binance: state.binanceRate,
+            binanceUpdated: state.binanceUpdated,
+            bcv: state.bcvDolarRate,
+            source: state.bcvEuroSource
+          });
           renderRateBar();
           renderDeliveryQuoteCard();
           renderCart();
@@ -3681,6 +3747,7 @@ async function init() {
   try {
     const storeSnap = await getDoc(doc(db, "tiendas", storeId));
     if (!storeSnap.exists()) {
+      removeJsonCache(STORE_CACHE_PREFIX + storeId);
       showMessage(
         "Catálogo no disponible",
         "Este taller aún no ha publicado su catálogo web. Activa «Publicar catálogo web» desde la app y toca «Actualizar catálogo»."
@@ -3688,6 +3755,7 @@ async function init() {
       return;
     }
     if (storeSnap.data().activa !== true) {
+      removeJsonCache(STORE_CACHE_PREFIX + storeId);
       showMessage(
         "Catálogo no disponible",
         "En este momento este taller no está recibiendo pedidos en línea."
@@ -3754,9 +3822,12 @@ async function init() {
           }
         : null
     };
+    const storeUpdatedMs = storeData.updatedAt && typeof storeData.updatedAt.toMillis === "function"
+      ? storeData.updatedAt.toMillis()
+      : 0;
     state.catalogOptions = parseCatalogOptions(storeData.opcionesCatalogoJson);
     renderRateBar();
-    fetchLiveBcvEuroRate(false);
+    fetchLiveBcvEuroRate(false, { storeRate: storedRate, storeUpdatedMs });
 
     const catalogQuery = query(
       collection(db, "tiendas", storeId, "catalogo"),
@@ -3789,6 +3860,9 @@ async function init() {
     restoreDraftIfPresent();
     renderCatalog();
     renderCart();
+    if (typeof productosCtrl !== "undefined" && productosCtrl && typeof productosCtrl.refresh === "function") {
+      productosCtrl.refresh();
+    }
 
     // Guardar en caché local para cargas posteriores casi instantáneas (sin bloquear si excede cuota)
     writeJsonCache(STORE_CACHE_PREFIX + storeId, {
@@ -4158,7 +4232,7 @@ const GALERIA_PRODUCTOS = [
         tag: "Corbata adulto",
         label: "Clásica enrollada",
         fit: "contain",
-        alt: "Corbata clásica de adulto enrollada color negro confeccionada por Giulia Modisteria",
+        alt: "Corbata clásica de adulto enrollada color negro confeccionada por Giulia Modistería",
         caption: "Corbata de adulto · Confección clásica en negro y variedad de colores"
       },
       {
@@ -4166,7 +4240,7 @@ const GALERIA_PRODUCTOS = [
         tag: "Corbata adulto",
         label: "Clásica extendida",
         fit: "contain",
-        alt: "Corbata clásica de adulto extendida color negro confeccionada por Giulia Modisteria",
+        alt: "Corbata clásica de adulto extendida color negro confeccionada por Giulia Modistería",
         caption: "Corbata de adulto · Corte tradicional a mano en negro y variedad de colores"
       },
       {
@@ -4174,7 +4248,7 @@ const GALERIA_PRODUCTOS = [
         tag: "Corbata ajustable",
         label: "Ajustable intermedia",
         fit: "contain",
-        alt: "Corbata ajustable intermedia color negro con nudo armado confeccionada por Giulia Modisteria",
+        alt: "Corbata ajustable intermedia color negro con nudo armado confeccionada por Giulia Modistería",
         caption: "Corbata Ajustable Intermedia · Práctica y elegante con banda graduable"
       },
       {
@@ -4182,7 +4256,7 @@ const GALERIA_PRODUCTOS = [
         tag: "Corbata niño",
         label: "Ajustable niño",
         fit: "contain",
-        alt: "Corbata ajustable para niño color negro con nudo armado confeccionada por Giulia Modisteria",
+        alt: "Corbata ajustable para niño color negro con nudo armado confeccionada por Giulia Modistería",
         caption: "Corbata Ajustable Niño · Nudo reforzado y banda graduable en variedad de colores"
       },
       {
@@ -4493,8 +4567,29 @@ function setupProductosMenuAndGallery(lightboxCtrl) {
     titleEl.textContent = cat.nombre;
     subtitleEl.textContent = cat.subtitulo || "";
 
-    if (cat.nota) {
-      noteEl.textContent = cat.nota;
+    const livePrices = Array.isArray(state.products)
+      ? state.products
+          .filter((p) => detectProductCategory(p.nombre) === cat.id)
+          .flatMap((p) => {
+            const genders = getEnabledGendersForProduct(p);
+            const prices = genders.length > 0
+              ? genders.map((g) => Number(getPriceOverrideForProduct(p, g) || p.precioVenta || 0))
+              : [Number(p.precioVenta || 0)];
+            return prices.filter((v) => Number.isFinite(v) && v > 0);
+          })
+      : [];
+    const livePriceRangeTxt = livePrices.length > 0
+      ? (() => {
+          const minP = Math.min(...livePrices);
+          const maxP = Math.max(...livePrices);
+          return minP === maxP
+            ? `Precio vigente en catálogo: ${formatMoney(minP)}.`
+            : `Precios vigentes en catálogo: ${formatMoney(minP)} – ${formatMoney(maxP)}.`;
+        })()
+      : "";
+    const noteText = [livePriceRangeTxt, cat.nota || ""].filter(Boolean).join(" ");
+    if (noteText) {
+      noteEl.textContent = noteText;
       noteEl.classList.remove("hidden");
     } else {
       noteEl.textContent = "";
@@ -4605,7 +4700,7 @@ function setupProductosMenuAndGallery(lightboxCtrl) {
 
   renderDropdownAndTabs();
   renderActiveCategory();
-  return { selectCategory };
+  return { selectCategory, refresh: renderActiveCategory };
 }
 
 function setupHeroAndSeals(productosCtrl) {

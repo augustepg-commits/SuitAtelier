@@ -70,7 +70,10 @@ service cloud.firestore {
              (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
              (!('metodosCobroJson' in data) || (data.metodosCobroJson is string && data.metodosCobroJson.size() <= 30000)) &&
               (!('ubicacionTallerJson' in data) || (data.ubicacionTallerJson is string && data.ubicacionTallerJson.size() <= 2000)) &&
+              (!('opcionesCatalogoJson' in data) || (data.opcionesCatalogoJson is string && data.opcionesCatalogoJson.size() <= 30000)) &&
+              (!('telefonoTaller' in data) || (data.telefonoTaller is string && data.telefonoTaller.size() <= 40)) &&
               (!('imagenesCount' in data) || isNonNegInt32(data.imagenesCount)) &&
+              (!('gastosCount' in data) || isNonNegInt32(data.gastosCount)) &&
               isValidTimestamps(data);
     }
 
@@ -93,6 +96,7 @@ service cloud.firestore {
              isNonNegAmount(data.cantidadDisponible) &&
              data.imagenPath is string &&
              data.imagenPath.size() <= 500 &&
+             (!('stockMinimo' in data) || isNonNegAmount(data.stockMinimo)) &&
              (!('imagenDataUrl' in data) || isValidBackupImageDataUrl(data.imagenDataUrl)) &&
              isValidTimestamps(data);
     }
@@ -142,6 +146,20 @@ service cloud.firestore {
                (data.fechaConcretadoMillis is int &&
                 data.fechaConcretadoMillis >= 0 &&
                 data.fechaConcretadoMillis <= 9999999999999)) &&
+             (!('fechaEntregaMillis' in data) ||
+               (data.fechaEntregaMillis is int &&
+                data.fechaEntregaMillis >= 0 &&
+                data.fechaEntregaMillis <= 9999999999999)) &&
+             (!('etapaProduccion' in data) ||
+               (data.etapaProduccion is string &&
+                data.etapaProduccion in ['en_espera', 'en_corte', 'en_confeccion', 'listo'])) &&
+             (!('metodoEntrega' in data) ||
+               (data.metodoEntrega is string &&
+                data.metodoEntrega in ['retiro', 'delivery', 'envio_nacional'])) &&
+             (!('direccionEntrega' in data) ||
+               (data.direccionEntrega is string && data.direccionEntrega.size() <= 300)) &&
+             (!('comprobantePath' in data) ||
+               (data.comprobantePath is string && data.comprobantePath.size() <= 500)) &&
              isValidTimestamps(data);
     }
 
@@ -157,6 +175,22 @@ service cloud.firestore {
              data.cantidad <= 1000000 &&
              isNonNegAmount(data.precioUnitario) &&
              isNonNegAmount(data.costoMaterialUnitario) &&
+             (!('variante' in data) || (data.variante is string && data.variante.size() <= 200)) &&
+             isValidTimestamps(data);
+    }
+
+    function isValidGasto(data) {
+      return isPositiveInt32(data.localId) &&
+             data.concepto is string &&
+             data.concepto.size() >= 1 &&
+             data.concepto.size() <= 200 &&
+             data.categoria is string &&
+             data.categoria.size() >= 1 &&
+             data.categoria.size() <= 80 &&
+             isNonNegAmount(data.monto) &&
+             data.fechaMillis is int &&
+             data.fechaMillis >= 0 &&
+             data.fechaMillis <= 9999999999999 &&
              isValidTimestamps(data);
     }
 
@@ -361,7 +395,8 @@ service cloud.firestore {
                          'userId', 'nombreTaller', 'simboloMoneda',
                          'materialesCount', 'productosCount', 'pedidosCount',
                          'email', 'metodosCobroJson', 'ubicacionTallerJson',
-                         'imagenesCount',
+                         'opcionesCatalogoJson', 'telefonoTaller',
+                         'imagenesCount', 'gastosCount',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserBackup(incoming(), userId);
@@ -371,7 +406,8 @@ service cloud.firestore {
                          'nombreTaller', 'simboloMoneda',
                          'materialesCount', 'productosCount', 'pedidosCount',
                          'email', 'metodosCobroJson', 'ubicacionTallerJson',
-                         'imagenesCount',
+                         'opcionesCatalogoJson', 'telefonoTaller',
+                         'imagenesCount', 'gastosCount',
                          'updatedAt'
                        ]) &&
                        incoming().userId == existing().userId &&
@@ -392,7 +428,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'localId', 'nombre', 'unidad',
                            'costoUnitario', 'cantidadDisponible', 'imagenPath',
-                           'imagenDataUrl',
+                           'stockMinimo', 'imagenDataUrl',
                            'createdAt', 'updatedAt'
                          ]) &&
                          isValidMaterial(incoming());
@@ -401,7 +437,7 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'nombre', 'unidad',
                            'costoUnitario', 'cantidadDisponible', 'imagenPath',
-                           'imagenDataUrl',
+                           'stockMinimo', 'imagenDataUrl',
                            'updatedAt'
                          ]) &&
                          incoming().localId == existing().localId &&
@@ -485,6 +521,8 @@ service cloud.firestore {
                            'pagoRecibido', 'montoAbonado', 'concretado',
                            'totalVenta', 'totalCostoMateriales', 'gananciaNeta',
                            'fechaCreacionMillis', 'fechaConcretadoMillis',
+                           'fechaEntregaMillis', 'etapaProduccion',
+                           'metodoEntrega', 'direccionEntrega', 'comprobantePath',
                            'createdAt', 'updatedAt'
                          ]) &&
                          isValidPedido(incoming());
@@ -496,6 +534,8 @@ service cloud.firestore {
                            'pagoRecibido', 'montoAbonado', 'concretado',
                            'totalVenta', 'totalCostoMateriales', 'gananciaNeta',
                            'fechaCreacionMillis', 'fechaConcretadoMillis',
+                           'fechaEntregaMillis', 'etapaProduccion',
+                           'metodoEntrega', 'direccionEntrega', 'comprobantePath',
                            'updatedAt'
                          ]) &&
                          incoming().localId == existing().localId &&
@@ -517,7 +557,8 @@ service cloud.firestore {
                          incoming().keys().hasOnly([
                            'localId', 'pedidoId', 'productoId',
                            'nombreProducto', 'cantidad', 'precioUnitario',
-                           'costoMaterialUnitario', 'createdAt', 'updatedAt'
+                           'costoMaterialUnitario', 'variante',
+                           'createdAt', 'updatedAt'
                          ]) &&
                          isValidPedidoItem(incoming());
         allow update: if isValidId(itemId) &&
@@ -525,12 +566,37 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly([
                            'pedidoId', 'productoId',
                            'nombreProducto', 'cantidad', 'precioUnitario',
-                           'costoMaterialUnitario', 'updatedAt'
+                           'costoMaterialUnitario', 'variante', 'updatedAt'
                          ]) &&
                          incoming().localId == existing().localId &&
                          incoming().createdAt == existing().createdAt &&
                          isValidPedidoItem(incoming());
         allow delete: if isValidId(itemId) && isOwner(userId);
+      }
+
+      match /gastos/{gastoId} {
+        allow get: if isValidId(gastoId) && isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isValidId(gastoId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'concepto', 'categoria',
+                           'monto', 'fechaMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'concepto', 'categoria',
+                           'monto', 'fechaMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGasto(incoming());
+        allow update: if isValidId(gastoId) &&
+                         isOwner(userId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'concepto', 'categoria', 'monto', 'fechaMillis', 'updatedAt'
+                         ]) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidGasto(incoming());
+        allow delete: if isValidId(gastoId) && isOwner(userId);
       }
     }
 

@@ -1053,8 +1053,8 @@ fun AppTallerCorbatinesYTirantes(
             productos = uiState.productos,
             itemsActuales = itemsActuales,
             onCerrar = viewModel::cerrarEditarPedido,
-            onGuardar = { nuevoCliente, nuevoTel, nuevosItems ->
-                viewModel.guardarPedidoEditado(pedidoEditTarget, nuevoCliente, nuevoTel, nuevosItems)
+            onGuardar = { nuevoCliente, nuevoTel, nuevasLineas ->
+                viewModel.guardarPedidoEditadoConLineas(pedidoEditTarget, nuevoCliente, nuevoTel, nuevasLineas)
             },
             onEliminar = {
                 viewModel.eliminarPedidoPendiente(pedidoEditTarget)
@@ -1103,6 +1103,8 @@ fun AppTallerCorbatinesYTirantes(
             onActualizarPrecioBaseProducto = viewModel::actualizarPrecioProducto,
             onGuardarPrecioProductoGenero = viewModel::guardarPrecioProductoGenero,
             onRestablecerOpcionesProducto = viewModel::restablecerOpcionesProducto,
+            onAgregarColorPersonalizado = viewModel::agregarColorPersonalizado,
+            onEliminarColorPersonalizado = viewModel::eliminarColorPersonalizado,
             onCerrar = { mostrarOpcionesCatalogo = false }
         )
     }

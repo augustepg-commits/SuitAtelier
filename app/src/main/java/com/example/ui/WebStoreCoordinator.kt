@@ -502,6 +502,9 @@ class WebStoreCoordinator(
                     )
                     webStoreRepository.markWebOrderImported(currentUserId, order.id)
                 }.onFailure { err ->
+                    if (comprobantePath.isNotBlank()) {
+                        runCatching { java.io.File(comprobantePath).delete() }
+                    }
                     onStatusMessage(
                         "No se pudo importar el pedido web de ${order.clienteNombre}: ${err.message ?: "error inesperado"}.",
                         true

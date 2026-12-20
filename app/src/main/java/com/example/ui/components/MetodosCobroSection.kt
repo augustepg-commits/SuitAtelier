@@ -160,7 +160,7 @@ fun MetodosCobroSection(
                                 Text(
                                     text = if (tasaEfectiva > 0.0) {
                                         val origen = if (metodosCobro.tasaEuroBcvManual > 0.0) "Manual" else "BCV en línea"
-                                        "Bs. ${formatearNumero(tasaEfectiva)} / $ ($origen)"
+                                        "Bs. ${formatearNumero(tasaEfectiva)} / € ($origen)"
                                     } else {
                                         "Sin tasa cargada aún (toca actualizar)"
                                     },
@@ -1032,7 +1032,7 @@ private fun DialogoTasaBcvManual(
                 OutlinedTextField(
                     value = texto,
                     onValueChange = { texto = it },
-                    label = { Text("Tasa Bs. por 1 USD (ej. 1005.04)") },
+                    label = { Text("Tasa Bs. por 1 € (ej. 1005.04)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()

@@ -156,6 +156,10 @@ class WebOrdersSyncJobService : JobService() {
                                 moneda = moneda
                             )
                             webStoreRepo.markWebOrderImported(uid, order.id)
+                        }.onFailure {
+                            if (comprobantePath.isNotBlank()) {
+                                runCatching { java.io.File(comprobantePath).delete() }
+                            }
                         }
                     }
                 }

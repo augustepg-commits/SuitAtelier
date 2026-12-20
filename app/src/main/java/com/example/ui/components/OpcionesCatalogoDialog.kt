@@ -25,14 +25,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checkroom
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -102,6 +106,14 @@ fun OpcionesCatalogoDialog(
     onActualizarPrecioBaseProducto: (ProductoEntity, Double) -> Unit = { _, _ -> },
     onGuardarPrecioProductoGenero: (Int, String, Double?) -> Unit = { _, _, _ -> },
     onRestablecerOpcionesProducto: (ProductoEntity) -> Unit = {},
+    onAgregarColorPersonalizado: (
+        nombre: String,
+        acabado: AcabadoColor,
+        hex: String,
+        productoActivar: ProductoEntity?,
+        activarEnTodasCategorias: Boolean
+    ) -> String? = { _, _, _, _, _ -> null },
+    onEliminarColorPersonalizado: (String) -> Unit = {},
     onCerrar: () -> Unit
 ) {
     val recetaPorProducto = remember(recetas) { recetas.groupBy { it.productoId } }
@@ -173,7 +185,9 @@ fun OpcionesCatalogoDialog(
                     onTogglePliegueProducto = onTogglePliegueProducto,
                     onActualizarPrecioBaseProducto = onActualizarPrecioBaseProducto,
                     onGuardarPrecioProductoGenero = onGuardarPrecioProductoGenero,
-                    onRestablecerOpcionesProducto = onRestablecerOpcionesProducto
+                    onRestablecerOpcionesProducto = onRestablecerOpcionesProducto,
+                    onAgregarColorPersonalizado = onAgregarColorPersonalizado,
+                    onEliminarColorPersonalizado = onEliminarColorPersonalizado
                 )
             }
         }
@@ -192,13 +206,23 @@ private fun ConfiguracionPorReceta(
     onTogglePliegueProducto: (ProductoEntity, String, Boolean) -> Unit,
     onActualizarPrecioBaseProducto: (ProductoEntity, Double) -> Unit,
     onGuardarPrecioProductoGenero: (Int, String, Double?) -> Unit,
-    onRestablecerOpcionesProducto: (ProductoEntity) -> Unit
+    onRestablecerOpcionesProducto: (ProductoEntity) -> Unit,
+    onAgregarColorPersonalizado: (
+        nombre: String,
+        acabado: AcabadoColor,
+        hex: String,
+        productoActivar: ProductoEntity?,
+        activarEnTodasCategorias: Boolean
+    ) -> String?,
+    onEliminarColorPersonalizado: (String) -> Unit
 ) {
     var busqueda by rememberSaveable { mutableStateOf("") }
     var productoSeleccionadoId by rememberSaveable {
         mutableIntStateOf(productosConReceta.firstOrNull()?.id ?: -1)
     }
     var resetEpoch by rememberSaveable { mutableIntStateOf(0) }
+    var mostrarAgregarColor by rememberSaveable { mutableStateOf(false) }
+    var colorAEliminar by remember { mutableStateOf<CatalogColorOption?>(null) }
 
     val productosFiltrados = remember(productosConReceta, busqueda) {
         val q = busqueda.trim().lowercase()
@@ -607,23 +631,49 @@ private fun ConfiguracionPorReceta(
         item(key = "recipe_colors_actions_${prod.id}") {
             Column(
                 modifier = Modifier.padding(top = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = "3. Colores disponibles para esta receta",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${coloresActivosIds.size} de ${CatalogoOpcionesCatalog.PALETA_COLORES.size} colores activos",
+                        text = "3. Colores disponibles",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilledTonalButton(
+                        onClick = { mostrarAgregarColor = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("recipe_add_custom_color_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Agregar color")
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val totalColores = opciones.todosLosColores().size
+                    val customCount = opciones.coloresPersonalizados.size
+                    val sufijoCustom = if (customCount > 0) " ($customCount propio${if (customCount == 1) "" else "s"})" else ""
+                    Text(
+                        text = "${coloresActivosIds.size} de $totalColores activos$sufijoCustom",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
@@ -632,7 +682,7 @@ private fun ConfiguracionPorReceta(
                                 .heightIn(min = 48.dp)
                                 .testTag("recipe_enable_all_colors_${prod.id}")
                         ) {
-                            Text("Activar todos")
+                            Text("Todos")
                         }
                         TextButton(
                             onClick = { onSetTodosColoresProducto(prod, false) },
@@ -648,7 +698,7 @@ private fun ConfiguracionPorReceta(
         }
 
         AcabadoColor.entries.forEach { acabado ->
-            val coloresAcabado = CatalogoOpcionesCatalog.coloresPorAcabado(acabado)
+            val coloresAcabado = opciones.coloresPorAcabado(acabado)
             val activosAcabado = coloresAcabado.count { it.id in coloresActivosIds }
             item(key = "rec_${prod.id}_header_${acabado.key}") {
                 Row(
@@ -678,10 +728,64 @@ private fun ConfiguracionPorReceta(
                     colorOpt = colorOpt,
                     activo = estaActivo,
                     categoriaKey = "rec_${prod.id}",
-                    onToggle = { nuevo -> onToggleColorProducto(prod, colorOpt.id, nuevo) }
+                    onToggle = { nuevo -> onToggleColorProducto(prod, colorOpt.id, nuevo) },
+                    onDeleteCustom = if (colorOpt.esPersonalizado) {
+                        { colorAEliminar = colorOpt }
+                    } else null
                 )
             }
         }
+    }
+
+    if (mostrarAgregarColor) {
+        DialogoAgregarColor(
+            nombreProductoActivo = prod.nombre,
+            onAgregar = { nombre, acabado, hex, activarEnTodas ->
+                onAgregarColorPersonalizado(nombre, acabado, hex, prod, activarEnTodas)
+            },
+            onCerrar = { mostrarAgregarColor = false }
+        )
+    }
+
+    val targetEliminar = colorAEliminar
+    if (targetEliminar != null) {
+        AlertDialog(
+            onDismissRequest = { colorAEliminar = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("¿Eliminar \"${targetEliminar.nombre}\"?") },
+            text = {
+                Text(
+                    "Se quitará este color personalizado del catálogo y de todas las recetas en la app y en tu sitio web."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onEliminarColorPersonalizado(targetEliminar.id)
+                        colorAEliminar = null
+                    },
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("confirm_delete_custom_color_btn")
+                ) {
+                    Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { colorAEliminar = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 
@@ -690,7 +794,8 @@ private fun ColorToggleRow(
     colorOpt: CatalogColorOption,
     activo: Boolean,
     categoriaKey: String,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
+    onDeleteCustom: (() -> Unit)? = null
 ) {
     val swatchColor = parseHexColor(colorOpt.hex)
     val esMuyClaro = swatchColor.luminance() > 0.85f
@@ -762,17 +867,34 @@ private fun ColorToggleRow(
                             MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
+                    val etiquetaOrigen = if (colorOpt.esPersonalizado) " • Propio" else ""
+                    val etiquetaEstado = if (activo) "Disponible" else "Oculto"
                     Text(
-                        text = if (activo) "${colorOpt.acabado.label} • Disponible" else "${colorOpt.acabado.label} • Oculto",
+                        text = "${colorOpt.acabado.label}$etiquetaOrigen • $etiquetaEstado",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            Switch(
-                checked = activo,
-                onCheckedChange = onToggle
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onDeleteCustom != null) {
+                    IconButton(
+                        onClick = onDeleteCustom,
+                        modifier = Modifier.testTag("delete_custom_color_${colorOpt.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Eliminar color ${colorOpt.nombre}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Switch(
+                    checked = activo,
+                    onCheckedChange = onToggle
+                )
+            }
         }
     }
 }

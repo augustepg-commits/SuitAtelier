@@ -14,6 +14,7 @@ import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.data.remote.CloudBackupRepository
 import com.example.data.remote.WebStoreRepository
+import com.example.data.repository.AcabadoColor
 import com.example.data.repository.BinanceConfig
 import com.example.data.repository.CategoriaProducto
 import com.example.data.repository.CuentaNacionalConfig
@@ -208,7 +209,9 @@ class TallerViewModel(
             recetas = d1.recetas,
             pedidos = d2.pedidosPendientes + d2.ventasConcretadas,
             items = d2.todosLosItems,
-            metodosCobro = d1.metodosCobro
+            metodosCobro = d1.metodosCobro,
+            gastos = d2.gastos,
+            opcionesCatalogo = d2.opcionesCatalogo
         )
     }
 
@@ -494,6 +497,48 @@ class TallerViewModel(
         val actual = repository.opcionesCatalogo.value
         repository.guardarOpcionesCatalogo(actual.limpiarOpcionesProducto(producto.id))
         emitirMensaje("'${producto.nombre}' volvió a usar las opciones predeterminadas.")
+    }
+
+    fun agregarColorPersonalizado(
+        nombre: String,
+        acabado: AcabadoColor,
+        hex: String,
+        productoActivar: ProductoEntity?,
+        activarEnTodasCategorias: Boolean
+    ): String? {
+        val actual = repository.opcionesCatalogo.value
+        val result = actual.conColorPersonalizadoAgregado(
+            nombre = nombre,
+            acabado = acabado,
+            hex = hex,
+            productoActivar = productoActivar,
+            activarEnTodasCategorias = activarEnTodasCategorias
+        )
+        return result.fold(
+            onSuccess = { (nuevoConfig, nuevoColor) ->
+                repository.guardarOpcionesCatalogo(nuevoConfig)
+                val extra = if (activarEnTodasCategorias) {
+                    " y activado en todas las categorías."
+                } else if (productoActivar != null) {
+                    " y activado en '${productoActivar.nombre}'."
+                } else {
+                    "."
+                }
+                emitirMensaje("Color \"${nuevoColor.nombre}\" agregado$extra")
+                null
+            },
+            onFailure = { error ->
+                error.message ?: "No se pudo agregar el color."
+            }
+        )
+    }
+
+    fun eliminarColorPersonalizado(colorId: String) {
+        val actual = repository.opcionesCatalogo.value
+        val color = actual.colorPorId(colorId) ?: return
+        if (!color.esPersonalizado) return
+        repository.guardarOpcionesCatalogo(actual.conColorPersonalizadoEliminado(colorId))
+        emitirMensaje("Color \"${color.nombre}\" eliminado del catálogo.")
     }
 
     fun prepararCierreSesion() {
@@ -946,17 +991,17 @@ class TallerViewModel(
         controlState.update { it.copy(pedidoAEditar = null) }
     }
 
-    fun guardarPedidoEditado(
+    fun guardarPedidoEditadoConLineas(
         pedidoOriginal: PedidoEntity,
         nuevoCliente: String,
         nuevoTelefono: String,
-        nuevosItems: List<Pair<ProductoEntity, Int>>
+        nuevasLineas: List<com.example.data.local.EditedOrderLineInput>
     ) {
         viewModelScope.launch {
             val res = if (pedidoOriginal.concretado) {
-                repository.editarVentaConcretada(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevosItems)
+                repository.editarVentaConcretadaConLineas(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevasLineas)
             } else {
-                repository.editarPedidoPendiente(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevosItems)
+                repository.editarPedidoPendienteConLineas(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevasLineas)
             }
             res.onSuccess {
                 controlState.update { it.copy(pedidoAEditar = null) }
@@ -971,6 +1016,22 @@ class TallerViewModel(
                 emitirMensaje(err.message ?: "Error al actualizar.", esError = true)
             }
         }
+    }
+
+    fun guardarPedidoEditado(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevosItems: List<Pair<ProductoEntity, Int>>
+    ) {
+        guardarPedidoEditadoConLineas(
+            pedidoOriginal = pedidoOriginal,
+            nuevoCliente = nuevoCliente,
+            nuevoTelefono = nuevoTelefono,
+            nuevasLineas = nuevosItems.map { (producto, cantidad) ->
+                com.example.data.local.EditedOrderLineInput(producto = producto, cantidad = cantidad)
+            }
+        )
     }
 
     fun eliminarPedidoPendiente(pedido: PedidoEntity) {

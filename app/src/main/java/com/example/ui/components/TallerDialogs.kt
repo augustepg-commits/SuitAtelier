@@ -582,18 +582,33 @@ fun DialogoEditarPedido(
     productos: List<ProductoEntity>,
     itemsActuales: List<PedidoItemEntity>,
     onCerrar: () -> Unit,
-    onGuardar: (String, String, List<Pair<ProductoEntity, Int>>) -> Unit,
+    onGuardar: (String, String, List<com.example.data.local.EditedOrderLineInput>) -> Unit,
     onEliminar: () -> Unit,
     onDevolverAPendientes: (() -> Unit)? = null
 ) {
     var cliente by remember(pedido.id) { mutableStateOf(pedido.clienteNombre) }
     var telefono by remember(pedido.id) { mutableStateOf(pedido.clienteTelefono) }
-    val cantidades = remember(pedido.id) {
+    val productosPorId = remember(productos) { productos.associateBy { it.id } }
+    val lineasExistentes = remember(pedido.id, productos) {
+        itemsActuales.mapNotNull { item ->
+            val prod = productosPorId[item.productoId] ?: return@mapNotNull null
+            Triple(item, prod, item.id)
+        }
+    }
+    val itemsPreservados = remember(pedido.id) {
+        itemsActuales.filter { it.productoId <= 0 }
+    }
+    val cantidadesLineas = remember(pedido.id) {
         mutableStateMapOf<Int, Int>().apply {
             for (item in itemsActuales) {
-                put(item.productoId, item.cantidad)
+                if (item.productoId > 0 && productosPorId.containsKey(item.productoId)) {
+                    put(item.id, item.cantidad)
+                }
             }
         }
+    }
+    val cantidadesNuevosProductos = remember(pedido.id) {
+        mutableStateMapOf<Int, Int>()
     }
     var errorMsg by remember(pedido.id) { mutableStateOf<String?>(null) }
 
@@ -629,12 +644,83 @@ fun DialogoEditarPedido(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (lineasExistentes.isNotEmpty()) {
+                    Text(
+                        text = "Productos actuales",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    for ((item, prod, keyId) in lineasExistentes) {
+                        val c = cantidadesLineas[keyId] ?: 0
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            ) {
+                                Text(
+                                    text = item.nombreProducto.ifBlank { "${prod.nombre} (${prod.genero})" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (item.variante.isNotBlank()) {
+                                    Text(
+                                        text = item.variante,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilledTonalIconButton(
+                                    onClick = { if (c > 0) cantidadesLineas[keyId] = c - 1 },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Remove, contentDescription = "Restar ${item.nombreProducto}")
+                                }
+                                Text(
+                                    text = "$c",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                                FilledTonalIconButton(
+                                    onClick = { cantidadesLineas[keyId] = c + 1 },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "Sumar ${item.nombreProducto}")
+                                }
+                            }
+                        }
+                    }
+                }
+                if (itemsPreservados.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(
+                        text = "Se mantienen sin cambios",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    for (ext in itemsPreservados) {
+                        Text(
+                            text = "• ${ext.cantidad}× ${ext.nombreProducto}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider()
                 Text(
-                    text = "Productos del pedido",
+                    text = "Agregar otros productos",
                     style = MaterialTheme.typography.titleSmall
                 )
                 for (prod in productos) {
-                    val c = cantidades[prod.id] ?: 0
+                    val c = cantidadesNuevosProductos[prod.id] ?: 0
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -648,12 +734,12 @@ fun DialogoEditarPedido(
                                 .padding(end = 8.dp)
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             FilledTonalIconButton(
-                                onClick = { if (c > 0) cantidades[prod.id] = c - 1 },
-                                modifier = Modifier.size(40.dp)
+                                onClick = { if (c > 0) cantidadesNuevosProductos[prod.id] = c - 1 },
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Rounded.Remove, contentDescription = "Restar ${prod.nombre}")
                             }
@@ -663,8 +749,8 @@ fun DialogoEditarPedido(
                                 modifier = Modifier.padding(horizontal = 4.dp)
                             )
                             FilledTonalIconButton(
-                                onClick = { cantidades[prod.id] = c + 1 },
-                                modifier = Modifier.size(40.dp)
+                                onClick = { cantidadesNuevosProductos[prod.id] = c + 1 },
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = "Sumar ${prod.nombre}")
                             }
@@ -704,14 +790,36 @@ fun DialogoEditarPedido(
         confirmButton = {
             Button(
                 onClick = {
-                    val nuevos = productos.mapNotNull { p ->
-                        val c = cantidades[p.id] ?: 0
-                        if (c > 0) p to c else null
+                    val lineasResultado = mutableListOf<com.example.data.local.EditedOrderLineInput>()
+                    for ((item, prod, keyId) in lineasExistentes) {
+                        val c = cantidadesLineas[keyId] ?: 0
+                        if (c > 0) {
+                            lineasResultado.add(
+                                com.example.data.local.EditedOrderLineInput(
+                                    producto = prod,
+                                    cantidad = c,
+                                    variante = item.variante,
+                                    precioUnitarioOverride = item.precioUnitario,
+                                    nombreProductoOverride = item.nombreProducto
+                                )
+                            )
+                        }
                     }
-                    if (nuevos.isEmpty()) {
+                    for (prod in productos) {
+                        val c = cantidadesNuevosProductos[prod.id] ?: 0
+                        if (c > 0) {
+                            lineasResultado.add(
+                                com.example.data.local.EditedOrderLineInput(
+                                    producto = prod,
+                                    cantidad = c
+                                )
+                            )
+                        }
+                    }
+                    if (lineasResultado.isEmpty()) {
                         errorMsg = "Deja al menos 1 producto."
                     } else {
-                        onGuardar(cliente, telefono, nuevos)
+                        onGuardar(cliente, telefono, lineasResultado)
                     }
                 },
                 modifier = Modifier.testTag("save_edit_order_button")

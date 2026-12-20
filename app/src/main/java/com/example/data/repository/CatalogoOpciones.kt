@@ -22,7 +22,8 @@ data class CatalogColorOption(
     val id: String,
     val nombre: String,
     val acabado: AcabadoColor,
-    val hex: String
+    val hex: String,
+    val esPersonalizado: Boolean = false
 )
 
 data class OpcionesProductoConfig(
@@ -100,8 +101,40 @@ object CatalogoOpcionesCatalog {
         "bri_azul_ceruleo"
     )
 
-    fun coloresPorAcabado(acabado: AcabadoColor): List<CatalogColorOption> =
-        PALETA_COLORES.filter { it.acabado == acabado }
+    const val MAX_COLORES_PERSONALIZADOS: Int = 100
+    const val MAX_NOMBRE_COLOR_LENGTH: Int = 40
+    private val HEX_COLOR_REGEX = Regex("^[0-9A-Fa-f]{6}$")
+    private val COLOR_ID_REGEX = Regex("^[a-z0-9_]{3,64}$")
+
+    fun normalizarHexColor(raw: String): String? {
+        val clean = raw.trim().removePrefix("#")
+        if (!HEX_COLOR_REGEX.matches(clean)) return null
+        return "#${clean.uppercase(Locale.ROOT)}"
+    }
+
+    fun esIdColorValido(id: String): Boolean = COLOR_ID_REGEX.matches(id)
+
+    fun generarIdColorPersonalizado(nombre: String, existentes: Set<String>): String {
+        val baseSlug = normalizarTextoColor(nombre)
+            .replace("[^a-z0-9]+".toRegex(), "_")
+            .trim('_')
+            .take(24)
+            .ifBlank { "color" }
+        val baseId = "custom_$baseSlug"
+        if (baseId !in existentes && esIdColorValido(baseId)) return baseId
+        var idx = 2
+        while (idx < 10_000) {
+            val candidato = "${baseId}_$idx"
+            if (candidato !in existentes && esIdColorValido(candidato)) return candidato
+            idx++
+        }
+        return "custom_${System.currentTimeMillis()}"
+    }
+
+    fun coloresPorAcabado(
+        acabado: AcabadoColor,
+        coloresExtra: List<CatalogColorOption> = emptyList()
+    ): List<CatalogColorOption> = (PALETA_COLORES + coloresExtra).filter { it.acabado == acabado }
 }
 
 data class OpcionesCatalogoConfig(
@@ -111,8 +144,32 @@ data class OpcionesCatalogoConfig(
     val generosActivos: Set<String> = CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.toSet(),
     val plieguesActivos: Set<String> = CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.toSet(),
     val preciosPorCategoriaGenero: Map<String, Double> = emptyMap(),
-    val opcionesPorProducto: Map<Int, OpcionesProductoConfig> = emptyMap()
+    val opcionesPorProducto: Map<Int, OpcionesProductoConfig> = emptyMap(),
+    val coloresPersonalizados: List<CatalogColorOption> = emptyList()
 ) {
+    fun todosLosColores(): List<CatalogColorOption> =
+        if (coloresPersonalizados.isEmpty()) {
+            CatalogoOpcionesCatalog.PALETA_COLORES
+        } else {
+            CatalogoOpcionesCatalog.PALETA_COLORES + coloresPersonalizados
+        }
+
+    fun todosLosColoresIds(): Set<String> =
+        if (coloresPersonalizados.isEmpty()) {
+            CatalogoOpcionesCatalog.TODOS_COLORES_IDS
+        } else {
+            todosLosColores().mapTo(LinkedHashSet()) { it.id }
+        }
+
+    fun coloresPorAcabado(acabado: AcabadoColor): List<CatalogColorOption> =
+        CatalogoOpcionesCatalog.coloresPorAcabado(acabado, coloresPersonalizados)
+
+    fun colorPorId(id: String): CatalogColorOption? =
+        todosLosColores().firstOrNull { it.id == id }
+
+    fun esColorPersonalizado(id: String): Boolean =
+        coloresPersonalizados.any { it.id == id }
+
     fun clavePrecio(categoria: CategoriaProducto, genero: String): String =
         "${categoria.key}_${normalizarClaveGenero(genero)}"
 
@@ -137,17 +194,19 @@ data class OpcionesCatalogoConfig(
 
     fun idsColoresDefaultParaProducto(producto: ProductoEntity): Set<String> {
         val cat = detectarCategoriaProducto(producto.nombre)
-        return if (cat != null) idsActivosPara(cat) else CatalogoOpcionesCatalog.TODOS_COLORES_IDS
+        return if (cat != null) idsActivosPara(cat) else todosLosColoresIds()
     }
 
     fun idsColoresActivosParaProducto(producto: ProductoEntity): Set<String> {
+        val validos = todosLosColoresIds()
         val override = overridePara(producto.id)
-        return override?.colores ?: idsColoresDefaultParaProducto(producto)
+        val raw = override?.colores ?: idsColoresDefaultParaProducto(producto)
+        return raw.intersect(validos)
     }
 
     fun coloresActivosParaProducto(producto: ProductoEntity): List<CatalogColorOption> {
         val activos = idsColoresActivosParaProducto(producto)
-        return CatalogoOpcionesCatalog.PALETA_COLORES.filter { it.id in activos }
+        return todosLosColores().filter { it.id in activos }
     }
 
     fun idsGenerosActivosParaProducto(producto: ProductoEntity): Set<String> {
@@ -221,10 +280,11 @@ data class OpcionesCatalogoConfig(
         colorId: String,
         activo: Boolean
     ): OpcionesCatalogoConfig {
+        val validos = todosLosColoresIds()
         return actualizarOverrideProducto(producto.id) { current ->
             val base = (current.colores ?: idsColoresDefaultParaProducto(producto)).toMutableSet()
             if (activo) base.add(colorId) else base.remove(colorId)
-            val limpio = base.intersect(CatalogoOpcionesCatalog.TODOS_COLORES_IDS)
+            val limpio = base.intersect(validos)
             current.copy(colores = limpio)
         }
     }
@@ -233,10 +293,84 @@ data class OpcionesCatalogoConfig(
         producto: ProductoEntity,
         activo: Boolean
     ): OpcionesCatalogoConfig {
-        val nuevoSet = if (activo) CatalogoOpcionesCatalog.TODOS_COLORES_IDS else emptySet()
+        val nuevoSet = if (activo) todosLosColoresIds() else emptySet()
         return actualizarOverrideProducto(producto.id) { current ->
             current.copy(colores = nuevoSet)
         }
+    }
+
+    fun conColorPersonalizadoAgregado(
+        nombre: String,
+        acabado: AcabadoColor,
+        hex: String,
+        productoActivar: ProductoEntity? = null,
+        activarEnTodasCategorias: Boolean = false
+    ): Result<Pair<OpcionesCatalogoConfig, CatalogColorOption>> {
+        val nombreLimpio = nombre.trim().replace("\\s+".toRegex(), " ")
+        if (nombreLimpio.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Escribe un nombre para el color."))
+        }
+        if (nombreLimpio.length > CatalogoOpcionesCatalog.MAX_NOMBRE_COLOR_LENGTH) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "El nombre debe tener máximo ${CatalogoOpcionesCatalog.MAX_NOMBRE_COLOR_LENGTH} caracteres."
+                )
+            )
+        }
+        val hexNorm = CatalogoOpcionesCatalog.normalizarHexColor(hex)
+            ?: return Result.failure(IllegalArgumentException("Ingresa un código hexadecimal válido (ej. #1A4D8F)."))
+        if (coloresPersonalizados.size >= CatalogoOpcionesCatalog.MAX_COLORES_PERSONALIZADOS) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Alcanzaste el límite de ${CatalogoOpcionesCatalog.MAX_COLORES_PERSONALIZADOS} colores personalizados."
+                )
+            )
+        }
+        val nombreNorm = normalizarTextoColor(nombreLimpio)
+        val duplicado = todosLosColores().firstOrNull { normalizarTextoColor(it.nombre) == nombreNorm }
+        if (duplicado != null) {
+            return Result.failure(
+                IllegalArgumentException("Ya existe un color llamado \"${duplicado.nombre}\".")
+            )
+        }
+
+        val nuevoId = CatalogoOpcionesCatalog.generarIdColorPersonalizado(nombreLimpio, todosLosColoresIds())
+        val nuevoColor = CatalogColorOption(
+            id = nuevoId,
+            nombre = nombreLimpio,
+            acabado = acabado,
+            hex = hexNorm,
+            esPersonalizado = true
+        )
+        var actualizado = copy(
+            coloresPersonalizados = coloresPersonalizados + nuevoColor,
+            coloresCorbatines = if (activarEnTodasCategorias) coloresCorbatines + nuevoId else coloresCorbatines,
+            coloresTirantes = if (activarEnTodasCategorias) coloresTirantes + nuevoId else coloresTirantes,
+            coloresCorbatas = if (activarEnTodasCategorias) coloresCorbatas + nuevoId else coloresCorbatas
+        )
+        if (productoActivar != null) {
+            val tieneOverrideColores = actualizado.overridePara(productoActivar.id)?.colores != null
+            if (!activarEnTodasCategorias || tieneOverrideColores) {
+                actualizado = actualizado.conColorProductoToggled(productoActivar, nuevoId, true)
+            }
+        }
+        return Result.success(actualizado to nuevoColor)
+    }
+
+    fun conColorPersonalizadoEliminado(colorId: String): OpcionesCatalogoConfig {
+        if (coloresPersonalizados.none { it.id == colorId }) return this
+        val nuevosPersonalizados = coloresPersonalizados.filterNot { it.id == colorId }
+        val nuevosProductos = opcionesPorProducto.mapValues { (_, cfg) ->
+            val cols = cfg.colores
+            if (cols != null && colorId in cols) cfg.copy(colores = cols - colorId) else cfg
+        }
+        return copy(
+            coloresCorbatines = coloresCorbatines - colorId,
+            coloresTirantes = coloresTirantes - colorId,
+            coloresCorbatas = coloresCorbatas - colorId,
+            opcionesPorProducto = nuevosProductos,
+            coloresPersonalizados = nuevosPersonalizados
+        )
     }
 
     fun conGeneroProductoToggled(
@@ -310,7 +444,7 @@ data class OpcionesCatalogoConfig(
 
     fun coloresActivosPara(categoria: CategoriaProducto): List<CatalogColorOption> {
         val activos = idsActivosPara(categoria)
-        return CatalogoOpcionesCatalog.PALETA_COLORES.filter { it.id in activos }
+        return todosLosColores().filter { it.id in activos }
     }
 
     fun generosHabilitados(): List<String> =
@@ -322,7 +456,7 @@ data class OpcionesCatalogoConfig(
     fun conColorToggled(categoria: CategoriaProducto, colorId: String, activo: Boolean): OpcionesCatalogoConfig {
         val actual = idsActivosPara(categoria).toMutableSet()
         if (activo) actual.add(colorId) else actual.remove(colorId)
-        val limpio = actual.intersect(CatalogoOpcionesCatalog.TODOS_COLORES_IDS)
+        val limpio = actual.intersect(todosLosColoresIds())
         return when (categoria) {
             CategoriaProducto.CORBATINES -> copy(coloresCorbatines = limpio)
             CategoriaProducto.TIRANTES -> copy(coloresTirantes = limpio)
@@ -331,7 +465,7 @@ data class OpcionesCatalogoConfig(
     }
 
     fun conTodosColores(categoria: CategoriaProducto, activo: Boolean): OpcionesCatalogoConfig {
-        val nuevoSet = if (activo) CatalogoOpcionesCatalog.TODOS_COLORES_IDS else emptySet()
+        val nuevoSet = if (activo) todosLosColoresIds() else emptySet()
         return when (categoria) {
             CategoriaProducto.CORBATINES -> copy(coloresCorbatines = nuevoSet)
             CategoriaProducto.TIRANTES -> copy(coloresTirantes = nuevoSet)
@@ -408,11 +542,22 @@ private fun contienePalabraCompleta(textoNorm: String, terminoNorm: String): Boo
     return false
 }
 
-fun resolverColorPedido(nombreProducto: String, variante: String): CatalogColorOption? {
+fun resolverColorPedido(
+    nombreProducto: String,
+    variante: String,
+    coloresExtra: List<CatalogColorOption> = emptyList()
+): CatalogColorOption? {
+    val paletaOrdenada = if (coloresExtra.isEmpty()) {
+        PALETA_ORDENADA_POR_LONGITUD
+    } else {
+        (CatalogoOpcionesCatalog.PALETA_COLORES + coloresExtra)
+            .sortedByDescending { it.nombre.length }
+    }
+
     fun buscarEnTexto(texto: String): CatalogColorOption? {
         val norm = normalizarTextoColor(texto)
         if (norm.isEmpty()) return null
-        for (color in PALETA_ORDENADA_POR_LONGITUD) {
+        for (color in paletaOrdenada) {
             val colorNorm = normalizarTextoColor(color.nombre)
             if (contienePalabraCompleta(norm, colorNorm)) {
                 return color
@@ -424,8 +569,8 @@ fun resolverColorPedido(nombreProducto: String, variante: String): CatalogColorO
     if (variante.isNotBlank()) {
         buscarEnTexto(variante)?.let { return it }
     }
-    val idxOpen = nombreProducto.indexOf('(')
     val idxClose = nombreProducto.lastIndexOf(')')
+    val idxOpen = if (idxClose > 0) nombreProducto.lastIndexOf('(', idxClose - 1) else -1
     if (idxOpen >= 0 && idxClose > idxOpen) {
         val parentesis = nombreProducto.substring(idxOpen + 1, idxClose)
         buscarEnTexto(parentesis)?.let { return it }
@@ -485,13 +630,64 @@ object OpcionesCatalogoSerializer {
             if (productosObj.length() > 0) {
                 put("productos", productosObj)
             }
+            if (config.coloresPersonalizados.isNotEmpty()) {
+                val customArr = JSONArray()
+                config.coloresPersonalizados.take(CatalogoOpcionesCatalog.MAX_COLORES_PERSONALIZADOS).forEach { c ->
+                    val hexNorm = CatalogoOpcionesCatalog.normalizarHexColor(c.hex) ?: return@forEach
+                    val nombreLimpio = c.nombre.trim().take(CatalogoOpcionesCatalog.MAX_NOMBRE_COLOR_LENGTH)
+                    if (nombreLimpio.isEmpty() || !CatalogoOpcionesCatalog.esIdColorValido(c.id)) return@forEach
+                    customArr.put(
+                        JSONObject().apply {
+                            put("id", c.id)
+                            put("nombre", nombreLimpio)
+                            put("acabado", c.acabado.key)
+                            put("hex", hexNorm)
+                        }
+                    )
+                }
+                if (customArr.length() > 0) {
+                    put("coloresPersonalizados", customArr)
+                }
+            }
         }
         return root.toString()
     }
 
     fun fromJsonString(raw: String): Result<OpcionesCatalogoConfig> = runCatching {
         val root = JSONObject(raw)
-        val validColors = CatalogoOpcionesCatalog.TODOS_COLORES_IDS
+        val builtInColors = CatalogoOpcionesCatalog.TODOS_COLORES_IDS
+        val seenIds = builtInColors.toMutableSet()
+        val coloresPersonalizados = buildList {
+            val arr = root.optJSONArray("coloresPersonalizados")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    if (size >= CatalogoOpcionesCatalog.MAX_COLORES_PERSONALIZADOS) break
+                    val item = arr.optJSONObject(i) ?: continue
+                    val id = item.optString("id", "").trim()
+                    if (!CatalogoOpcionesCatalog.esIdColorValido(id) || id in seenIds) continue
+                    val nombre = item.optString("nombre", "").trim()
+                        .replace("\\s+".toRegex(), " ")
+                        .take(CatalogoOpcionesCatalog.MAX_NOMBRE_COLOR_LENGTH)
+                    if (nombre.isEmpty()) continue
+                    val hexNorm = CatalogoOpcionesCatalog.normalizarHexColor(item.optString("hex", "")) ?: continue
+                    val acabadoRaw = item.optString("acabado", "").trim().lowercase(Locale.ROOT)
+                    val acabado = AcabadoColor.entries.firstOrNull {
+                        it.key == acabadoRaw || it.label.lowercase(Locale.ROOT) == acabadoRaw
+                    } ?: AcabadoColor.SATINADO
+                    seenIds.add(id)
+                    add(
+                        CatalogColorOption(
+                            id = id,
+                            nombre = nombre,
+                            acabado = acabado,
+                            hex = hexNorm,
+                            esPersonalizado = true
+                        )
+                    )
+                }
+            }
+        }
+        val validColors: Set<String> = seenIds
         val validGenders = CatalogoOpcionesCatalog.GENEROS_DISPONIBLES.toSet()
         val validPleats = CatalogoOpcionesCatalog.PLIEGUES_DISPONIBLES.toSet()
 
@@ -559,13 +755,14 @@ object OpcionesCatalogoSerializer {
         }
 
         OpcionesCatalogoConfig(
-            coloresCorbatines = readSetFrom(root, "corbatines", validColors, validColors),
+            coloresCorbatines = readSetFrom(root, "corbatines", builtInColors, validColors),
             coloresTirantes = readSetFrom(root, "tirantes", CatalogoOpcionesCatalog.DEFAULT_COLORES_TIRANTES, validColors),
-            coloresCorbatas = readSetFrom(root, "corbatas", validColors, validColors),
+            coloresCorbatas = readSetFrom(root, "corbatas", builtInColors, validColors),
             generosActivos = readSetFrom(root, "generos", validGenders, validGenders),
             plieguesActivos = readSetFrom(root, "pliegues", validPleats, validPleats),
             preciosPorCategoriaGenero = preciosMap,
-            opcionesPorProducto = productosMap
+            opcionesPorProducto = productosMap,
+            coloresPersonalizados = coloresPersonalizados
         )
     }
 }

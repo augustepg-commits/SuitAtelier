@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.example.data.backup.TallerBackupPayload
 import com.example.data.backup.TallerBackupSerializer
+import com.example.data.local.EditedOrderLineInput
 import com.example.data.local.GastoEntity
 import com.example.data.local.ManualOrderLineInput
 import com.example.data.local.MaterialEntity
@@ -299,6 +300,15 @@ class TallerRepository(context: Context) {
         return dao.editarPedidoPendiente(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevosItems)
     }
 
+    suspend fun editarPedidoPendienteConLineas(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevasLineas: List<EditedOrderLineInput>
+    ): Result<Unit> {
+        return dao.editarPedidoPendienteConLineas(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevasLineas)
+    }
+
     suspend fun eliminarPedidoPendiente(pedidoId: Int) {
         dao.eliminarPedidoPendiente(pedidoId)
     }
@@ -310,6 +320,15 @@ class TallerRepository(context: Context) {
         nuevosItems: List<Pair<ProductoEntity, Int>>
     ): Result<Unit> {
         return dao.editarVentaConcretada(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevosItems)
+    }
+
+    suspend fun editarVentaConcretadaConLineas(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevasLineas: List<EditedOrderLineInput>
+    ): Result<Unit> {
+        return dao.editarVentaConcretadaConLineas(pedidoOriginal, nuevoCliente, nuevoTelefono, nuevasLineas)
     }
 
     suspend fun eliminarVentaConcretada(pedido: PedidoEntity) {

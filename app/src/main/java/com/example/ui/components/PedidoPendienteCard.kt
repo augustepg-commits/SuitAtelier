@@ -116,6 +116,7 @@ fun PedidoPendienteCard(
     resumenCantidad: Int,
     moneda: String,
     productos: List<ProductoEntity> = emptyList(),
+    coloresPersonalizados: List<com.example.data.repository.CatalogColorOption> = emptyList(),
     onCambiarEstado: (PedidoEntity, Boolean, Boolean) -> Unit,
     onMarcarPagoNoRecibido: (PedidoEntity) -> Unit,
     onActualizarAbono: (PedidoEntity, Double) -> Unit,
@@ -240,13 +241,20 @@ fun PedidoPendienteCard(
                     color = cardAccent.onHeader
                 )
 
-                val esDelivery = pedido.metodoEntrega.equals("delivery", ignoreCase = true) ||
-                    pedido.notas.contains("Delivery", ignoreCase = true)
-                val esEnvioNacional = pedido.metodoEntrega.equals("envio_nacional", ignoreCase = true) ||
-                    pedido.notas.contains("Envío nacional", ignoreCase = true) ||
-                    pedido.notas.contains("Envio nacional", ignoreCase = true)
+                val metodoEntregaNorm = pedido.metodoEntrega.trim().lowercase(Locale.ROOT)
+                val esDelivery = when (metodoEntregaNorm) {
+                    "delivery" -> true
+                    "envio_nacional", "retiro" -> false
+                    else -> pedido.notas.contains("Delivery", ignoreCase = true)
+                }
+                val esEnvioNacional = when (metodoEntregaNorm) {
+                    "envio_nacional" -> true
+                    "delivery", "retiro" -> false
+                    else -> pedido.notas.contains("Envío nacional", ignoreCase = true) ||
+                        pedido.notas.contains("Envio nacional", ignoreCase = true)
+                }
                 val esRetiro = !esDelivery && !esEnvioNacional &&
-                    (pedido.metodoEntrega.equals("retiro", ignoreCase = true) ||
+                    (metodoEntregaNorm == "retiro" ||
                         pedido.notas.contains("Retiro en persona", ignoreCase = true))
                 val empresaEnvioLabel = when {
                     !esEnvioNacional -> ""
@@ -271,62 +279,72 @@ fun PedidoPendienteCard(
                         EstadoFechaEntrega.FUTURO -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
                         EstadoFechaEntrega.SIN_FECHA -> MaterialTheme.colorScheme.surfaceContainerLow to MaterialTheme.colorScheme.onSurfaceVariant
                     }
-                    Surface(
-                        color = fechaBg,
-                        shape = CircleShape,
-                        border = if (urgenciaEntrega == EstadoFechaEntrega.SIN_FECHA) {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        } else null,
+                    Box(
                         modifier = Modifier
+                            .heightIn(min = 48.dp)
                             .clip(CircleShape)
                             .clickable { mostrarDatePicker = true }
-                            .testTag("order_due_date_badge_${pedido.numeroPedido}")
+                            .testTag("order_due_date_badge_${pedido.numeroPedido}"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Event,
-                                contentDescription = "Cambiar fecha de entrega",
-                                tint = fechaFg,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = if (textoFechaEntrega.isNotEmpty()) textoFechaEntrega else "Fijar entrega",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = fechaFg
-                            )
-                        }
-                    }
-                    if (pedido.comprobantePath.isNotBlank()) {
                         Surface(
-                            color = if (pedido.pagoRecibido) StatusReadyGreenContainer else StatusWarningAmberContainer,
+                            color = fechaBg,
                             shape = CircleShape,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { onVerDetalle(pedido) }
-                                .testTag("order_receipt_badge_${pedido.numeroPedido}")
+                            border = if (urgenciaEntrega == EstadoFechaEntrega.SIN_FECHA) {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            } else null
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.ReceiptLong,
-                                    contentDescription = "Ver comprobante de pago",
-                                    tint = if (pedido.pagoRecibido) StatusReadyGreen else StatusWarningAmber,
+                                    imageVector = Icons.Rounded.Event,
+                                    contentDescription = "Cambiar fecha de entrega",
+                                    tint = fechaFg,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = if (pedido.pagoRecibido) "Comprobante" else "Ver comprobante",
+                                    text = if (textoFechaEntrega.isNotEmpty()) textoFechaEntrega else "Fijar entrega",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (pedido.pagoRecibido) StatusReadyGreen else StatusWarningAmber
+                                    color = fechaFg
                                 )
+                            }
+                        }
+                    }
+                    if (pedido.comprobantePath.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .clickable { onVerDetalle(pedido) }
+                                .testTag("order_receipt_badge_${pedido.numeroPedido}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                color = if (pedido.pagoRecibido) StatusReadyGreenContainer else StatusWarningAmberContainer,
+                                shape = CircleShape
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ReceiptLong,
+                                        contentDescription = "Ver comprobante de pago",
+                                        tint = if (pedido.pagoRecibido) StatusReadyGreen else StatusWarningAmber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (pedido.pagoRecibido) "Comprobante" else "Ver comprobante",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (pedido.pagoRecibido) StatusReadyGreen else StatusWarningAmber
+                                    )
+                                }
                             }
                         }
                     }
@@ -539,8 +557,8 @@ fun PedidoPendienteCard(
                                         productos = productos
                                     )
                                 }
-                                val colorPedido = remember(item.nombreProducto, item.variante) {
-                                    resolverColorPedido(item.nombreProducto, item.variante)
+                                val colorPedido = remember(item.nombreProducto, item.variante, coloresPersonalizados) {
+                                    resolverColorPedido(item.nombreProducto, item.variante, coloresPersonalizados)
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

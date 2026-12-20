@@ -2,12 +2,14 @@ package com.example.data.remote
 
 import androidx.annotation.Keep
 import com.example.data.backup.TallerBackupPayload
+import com.example.data.local.GastoEntity
 import com.example.data.local.MaterialEntity
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
 import com.example.data.local.ProductoEntity
 import com.example.data.local.RecetaItemEntity
 import com.example.data.repository.MetodosCobroSerializer
+import com.example.data.repository.OpcionesCatalogoSerializer
 import com.example.data.repository.TallerConfig
 import com.example.util.esDataUrlImagenValida
 import com.google.firebase.Firebase
@@ -42,6 +44,7 @@ data class CloudBackupMeta(
     val productosCount: Long = 0L,
     val pedidosCount: Long = 0L,
     val imagenesCount: Long? = null,
+    val gastosCount: Long? = null,
     val email: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -152,6 +155,9 @@ class CloudBackupRepository(
             val existingItemIds = fetchExistingIds(userRef, SUB_PEDIDO_ITEMS) { op, p ->
                 activeOp = op; activePath = p
             }
+            val existingGastoIds = fetchExistingIds(userRef, SUB_GASTOS) { op, p ->
+                activeOp = op; activePath = p
+            }
 
             val validMateriales = payload.materiales.filter { it.id > 0 }
             val validProductos = payload.productos.filter { it.id > 0 }
@@ -163,6 +169,7 @@ class CloudBackupRepository(
             val validPedidos = payload.pedidos.filter { it.id > 0 }
             val pedidoIdSet = validPedidos.map { it.id }.toSet()
             val validItems = payload.pedidoItems.filter { it.id > 0 && it.pedidoId in pedidoIdSet }
+            val validGastos = payload.gastos.filter { it.id > 0 }
 
             val ops = mutableListOf<BatchOp>()
 
@@ -182,6 +189,7 @@ class CloudBackupRepository(
                     "costoUnitario" to sanitizeNonNegDouble(m.costoUnitario),
                     "cantidadDisponible" to sanitizeNonNegDouble(m.cantidadDisponible),
                     "imagenPath" to sanitizeOptional(m.imagenPath, 500),
+                    "stockMinimo" to sanitizeNonNegDouble(m.stockMinimo),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (m.imagenPath.isBlank()) {
@@ -291,19 +299,32 @@ class CloudBackupRepository(
                     "totalCostoMateriales" to sanitizeNonNegDouble(ped.totalCostoMateriales),
                     "gananciaNeta" to sanitizeSignedDouble(ped.gananciaNeta),
                     "fechaCreacionMillis" to sanitizeMillis(ped.fechaCreacionMillis),
+                    "etapaProduccion" to sanitizeEtapaProduccion(ped.etapaProduccion, ped.pedidoListo),
+                    "metodoEntrega" to sanitizeMetodoEntrega(ped.metodoEntrega),
+                    "direccionEntrega" to sanitizeOptional(ped.direccionEntrega, 300),
+                    "comprobantePath" to sanitizeOptional(ped.comprobantePath, 500),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 val fechaConcretado = ped.fechaConcretadoMillis
+                val fechaEntrega = ped.fechaEntregaMillis
                 if (docId in existingPedidoIds) {
                     if (fechaConcretado != null) {
                         baseFields["fechaConcretadoMillis"] = sanitizeMillis(fechaConcretado)
                     } else {
                         baseFields["fechaConcretadoMillis"] = FieldValue.delete()
                     }
+                    if (fechaEntrega != null) {
+                        baseFields["fechaEntregaMillis"] = sanitizeMillis(fechaEntrega)
+                    } else {
+                        baseFields["fechaEntregaMillis"] = FieldValue.delete()
+                    }
                     ops += BatchOp.Update(ref, baseFields)
                 } else {
                     if (fechaConcretado != null) {
                         baseFields["fechaConcretadoMillis"] = sanitizeMillis(fechaConcretado)
+                    }
+                    if (fechaEntrega != null) {
+                        baseFields["fechaEntregaMillis"] = sanitizeMillis(fechaEntrega)
                     }
                     baseFields["localId"] = ped.id.toLong()
                     baseFields["createdAt"] = FieldValue.serverTimestamp()
@@ -328,6 +349,7 @@ class CloudBackupRepository(
                     "cantidad" to item.cantidad.coerceIn(1, 1_000_000).toLong(),
                     "precioUnitario" to sanitizeNonNegDouble(item.precioUnitario),
                     "costoMaterialUnitario" to sanitizeNonNegDouble(item.costoMaterialUnitario),
+                    "variante" to sanitizeOptional(item.variante, 200),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (docId in existingItemIds) {
@@ -346,11 +368,45 @@ class CloudBackupRepository(
                 ops += BatchOp.Delete(itemCol.document(staleId))
             }
 
+            // Gastos operativos
+            val gastoCol = userRef.collection(SUB_GASTOS)
+            val nextGastoIds = mutableSetOf<String>()
+            for (g in validGastos) {
+                val docId = "gasto_${g.id}"
+                nextGastoIds += docId
+                val ref = gastoCol.document(docId)
+                val mutableFields = mapOf<String, Any>(
+                    "concepto" to sanitizeRequired(g.concepto, "Gasto", 200),
+                    "categoria" to sanitizeRequired(g.categoria, "Otros", 80),
+                    "monto" to sanitizeNonNegDouble(g.monto),
+                    "fechaMillis" to sanitizeMillis(g.fechaMillis),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (docId in existingGastoIds) {
+                    ops += BatchOp.Update(ref, mutableFields)
+                } else {
+                    ops += BatchOp.Set(
+                        ref,
+                        mutableFields + mapOf(
+                            "localId" to g.id.toLong(),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+            (existingGastoIds - nextGastoIds).forEach { staleId ->
+                ops += BatchOp.Delete(gastoCol.document(staleId))
+            }
+
             // Metadata document written last so updatedAt marks a finished backup
             val cleanEmail = email?.trim()?.take(254)?.takeIf { it.isNotEmpty() }
             val metodosCobroJson = payload.metodosCobro?.let {
                 MetodosCobroSerializer.toJsonString(it).take(30000)
             }
+            val opcionesCatalogoJson = payload.opcionesCatalogo?.let {
+                OpcionesCatalogoSerializer.toJsonString(it).take(30000)
+            }
+            val telefonoTallerLimpio = sanitizeOptional(payload.config.telefonoTaller, 40)
             val ubicacionTallerJson = if (payload.config.tieneUbicacionTaller || payload.config.direccionTaller.isNotBlank()) {
                 org.json.JSONObject().apply {
                     if (payload.config.latitudTaller != null && payload.config.longitudTaller != null) {
@@ -369,10 +425,19 @@ class CloudBackupRepository(
                 "productosCount" to validProductos.size.toLong(),
                 "pedidosCount" to validPedidos.size.toLong(),
                 "imagenesCount" to totalImagenesSubidas.toLong(),
+                "gastosCount" to validGastos.size.toLong(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             if (!metodosCobroJson.isNullOrBlank()) {
                 metaFields["metodosCobroJson"] = metodosCobroJson
+            }
+            if (!opcionesCatalogoJson.isNullOrBlank()) {
+                metaFields["opcionesCatalogoJson"] = opcionesCatalogoJson
+            }
+            if (telefonoTallerLimpio.isNotEmpty()) {
+                metaFields["telefonoTaller"] = telefonoTallerLimpio
+            } else if (userExists) {
+                metaFields["telefonoTaller"] = FieldValue.delete()
             }
             if (!ubicacionTallerJson.isNullOrBlank()) {
                 metaFields["ubicacionTallerJson"] = ubicacionTallerJson
@@ -446,7 +511,13 @@ class CloudBackupRepository(
             val lngCloud = ubicacionObj?.optDouble("lng", Double.NaN)?.takeIf { it.isFinite() }
             val direccionCloud = ubicacionObj?.optString("direccion", "").orEmpty().trim().take(240)
             val config = TallerConfig(
-                nombreTaller = if (rawNombre.isEmpty() || rawNombre.equals("Taller de Corbatines y Tirantes", ignoreCase = true)) {
+                nombreTaller = if (
+                    rawNombre.isEmpty() ||
+                    rawNombre.equals("Taller de Corbatines y Tirantes", ignoreCase = true) ||
+                    rawNombre.equals("SuiteAtelier", ignoreCase = true) ||
+                    rawNombre.equals("Suite Atelier", ignoreCase = true) ||
+                    rawNombre.equals("Giulia Modisteria", ignoreCase = true)
+                ) {
                     DEFAULT_TALLER_NAME
                 } else {
                     rawNombre
@@ -455,7 +526,8 @@ class CloudBackupRepository(
                     ?.takeIf { it.isNotBlank() } ?: DEFAULT_CURRENCY,
                 latitudTaller = latCloud,
                 longitudTaller = lngCloud,
-                direccionTaller = direccionCloud
+                direccionTaller = direccionCloud,
+                telefonoTaller = userSnap.getString("telefonoTaller").orEmpty().trim().take(40)
             )
             val updatedAtMillis = userSnap.getTimestamp(
                 "updatedAt",
@@ -464,6 +536,10 @@ class CloudBackupRepository(
             val metodosCobro = userSnap.getString("metodosCobroJson")
                 ?.takeIf { it.isNotBlank() }
                 ?.let { MetodosCobroSerializer.fromJsonString(it).getOrNull() }
+            val opcionesCatalogo = userSnap.getString("opcionesCatalogoJson")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { OpcionesCatalogoSerializer.fromJsonString(it).getOrNull() }
+            val tieneGastosEnNube = userSnap.contains("gastosCount")
 
             activeOp = OperationType.LIST
             activePath = "${userRef.path}/$SUB_MATERIALES"
@@ -481,7 +557,12 @@ class CloudBackupRepository(
                     unidad = doc.getString("unidad")?.takeIf { it.isNotBlank() } ?: "ud",
                     costoUnitario = doc.readDouble("costoUnitario"),
                     cantidadDisponible = doc.readDouble("cantidadDisponible"),
-                    imagenPath = doc.getString("imagenPath").orEmpty()
+                    imagenPath = doc.getString("imagenPath").orEmpty(),
+                    stockMinimo = if (doc.contains("stockMinimo")) {
+                        doc.readDouble("stockMinimo").coerceAtLeast(0.0)
+                    } else {
+                        2.0
+                    }
                 )
             }
 
@@ -540,7 +621,15 @@ class CloudBackupRepository(
                     totalCostoMateriales = doc.readDouble("totalCostoMateriales"),
                     gananciaNeta = doc.readDouble("gananciaNeta"),
                     fechaCreacionMillis = doc.readLong("fechaCreacionMillis") ?: System.currentTimeMillis(),
-                    fechaConcretadoMillis = doc.readLong("fechaConcretadoMillis")
+                    fechaConcretadoMillis = doc.readLong("fechaConcretadoMillis"),
+                    fechaEntregaMillis = doc.readLong("fechaEntregaMillis"),
+                    etapaProduccion = sanitizeEtapaProduccion(
+                        doc.getString("etapaProduccion").orEmpty(),
+                        doc.getBoolean("pedidoListo") ?: false
+                    ),
+                    metodoEntrega = sanitizeMetodoEntrega(doc.getString("metodoEntrega").orEmpty()),
+                    direccionEntrega = doc.getString("direccionEntrega").orEmpty(),
+                    comprobantePath = doc.getString("comprobantePath").orEmpty()
                 )
             }
 
@@ -558,7 +647,21 @@ class CloudBackupRepository(
                     nombreProducto = doc.getString("nombreProducto")?.takeIf { it.isNotBlank() } ?: "Producto",
                     cantidad = (doc.readInt("cantidad") ?: 1).coerceAtLeast(1),
                     precioUnitario = doc.readDouble("precioUnitario"),
-                    costoMaterialUnitario = doc.readDouble("costoMaterialUnitario")
+                    costoMaterialUnitario = doc.readDouble("costoMaterialUnitario"),
+                    variante = doc.getString("variante").orEmpty()
+                )
+            }
+
+            activePath = "${userRef.path}/$SUB_GASTOS"
+            val gastos = userRef.collection(SUB_GASTOS).get().await().documents.mapNotNull { doc ->
+                val localId = doc.readInt("localId") ?: return@mapNotNull null
+                if (localId <= 0) return@mapNotNull null
+                GastoEntity(
+                    id = localId,
+                    concepto = doc.getString("concepto")?.takeIf { it.isNotBlank() } ?: "Gasto",
+                    categoria = doc.getString("categoria")?.takeIf { it.isNotBlank() } ?: "Otros",
+                    monto = doc.readDouble("monto"),
+                    fechaMillis = doc.readLong("fechaMillis") ?: System.currentTimeMillis()
                 )
             }
 
@@ -574,7 +677,10 @@ class CloudBackupRepository(
                     pedidoItems = pedidoItems,
                     metodosCobro = metodosCobro,
                     materialImagesBase64 = materialImages,
-                    productoImagesBase64 = productoImages
+                    productoImagesBase64 = productoImages,
+                    gastos = gastos,
+                    incluyeGastos = tieneGastosEnNube || gastos.isNotEmpty(),
+                    opcionesCatalogo = opcionesCatalogo
                 )
             )
         } catch (e: CancellationException) {
@@ -620,6 +726,16 @@ class CloudBackupRepository(
 
     private fun sanitizeMillis(value: Long): Long =
         value.coerceIn(0L, 9_999_999_999_999L)
+
+    private fun sanitizeEtapaProduccion(raw: String, pedidoListo: Boolean): String = when (raw.trim().lowercase()) {
+        "en_espera", "en_corte", "en_confeccion", "listo" -> raw.trim().lowercase()
+        else -> if (pedidoListo) "listo" else "en_espera"
+    }
+
+    private fun sanitizeMetodoEntrega(raw: String): String = when (raw.trim().lowercase()) {
+        "delivery", "envio_nacional", "retiro" -> raw.trim().lowercase()
+        else -> "retiro"
+    }
 
     private fun estimateOpBytes(op: BatchOp): Int {
         val data = when (op) {
@@ -669,6 +785,7 @@ class CloudBackupRepository(
         private const val SUB_RECETAS = "recetas"
         private const val SUB_PEDIDOS = "pedidos"
         private const val SUB_PEDIDO_ITEMS = "pedido_items"
+        private const val SUB_GASTOS = "gastos"
         private const val MAX_BATCH_OPS = 450
         private const val MAX_BATCH_BYTES = 4_000_000
         private const val DEFAULT_TALLER_NAME = "Giulia Modistería"

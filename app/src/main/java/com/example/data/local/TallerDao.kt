@@ -25,6 +25,14 @@ data class ManualOrderLineInput(
     val precioUnitarioOverride: Double? = null
 )
 
+data class EditedOrderLineInput(
+    val producto: ProductoEntity,
+    val cantidad: Int,
+    val variante: String = "",
+    val precioUnitarioOverride: Double? = null,
+    val nombreProductoOverride: String? = null
+)
+
 @Dao
 interface TallerDao {
     // --- Materiales ---
@@ -374,8 +382,8 @@ interface TallerDao {
                         resto.substring(1, resto.length - 1).trim()
                     } else ""
                 } else {
-                    val idxOpen = trimmedWebName.indexOf('(')
                     val idxClose = trimmedWebName.lastIndexOf(')')
+                    val idxOpen = if (idxClose > 0) trimmedWebName.lastIndexOf('(', idxClose - 1) else -1
                     if (idxOpen > 0 && idxClose > idxOpen) {
                         trimmedWebName.substring(idxOpen + 1, idxClose).trim()
                     } else ""
@@ -443,12 +451,23 @@ interface TallerDao {
         }
 
         val entregaLimpia = metodoEntrega.trim().lowercase()
-        val costoDeliveryFinal = if (
-            entregaLimpia == "delivery" &&
-            deliveryCostoUsd.isFinite() &&
-            deliveryCostoUsd > 0.0
-        ) {
+        val costoDeliveryReportado = if (deliveryCostoUsd.isFinite() && deliveryCostoUsd > 0.0) {
             deliveryCostoUsd.coerceIn(0.0, 1_000_000_000.0)
+        } else {
+            0.0
+        }
+        val costoDeliveryMinimoPorKm = if (
+            entregaLimpia == "delivery" &&
+            deliveryDistanciaKm.isFinite() &&
+            deliveryDistanciaKm > 0.0
+        ) {
+            val bruto = maxOf(1.5, deliveryDistanciaKm / 2.0)
+            kotlin.math.round(bruto * 100.0) / 100.0
+        } else {
+            0.0
+        }
+        val costoDeliveryFinal = if (entregaLimpia == "delivery") {
+            maxOf(costoDeliveryReportado, costoDeliveryMinimoPorKm)
         } else {
             0.0
         }
@@ -626,17 +645,34 @@ interface TallerDao {
         nuevoCliente: String,
         nuevoTelefono: String,
         nuevosItems: List<Pair<ProductoEntity, Int>>
-    ): Result<Unit> {
-        if (nuevosItems.isEmpty()) {
-            return Result.failure(IllegalArgumentException("El pedido debe tener al menos un producto."))
+    ): Result<Unit> = editarPedidoPendienteConLineas(
+        pedidoOriginal = pedidoOriginal,
+        nuevoCliente = nuevoCliente,
+        nuevoTelefono = nuevoTelefono,
+        nuevasLineas = nuevosItems.map { (producto, cantidad) ->
+            EditedOrderLineInput(producto = producto, cantidad = cantidad)
         }
+    )
 
-        var totalVenta = 0.0
+    @Transaction
+    suspend fun editarPedidoPendienteConLineas(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevasLineas: List<EditedOrderLineInput>
+    ): Result<Unit> {
+        val itemsAnteriores = obtenerItemsDePedido(pedidoOriginal.id)
+        val itemsExternos = itemsAnteriores.filter { it.productoId <= 0 }
+        val subtotalAnterior = itemsAnteriores.sumOf { it.precioUnitario * it.cantidad }
+        val descuentoPrevio = (subtotalAnterior - pedidoOriginal.totalVenta).coerceAtLeast(0.0)
+
+        var subtotalVenta = 0.0
         var totalCosto = 0.0
         val itemsListos = mutableListOf<PedidoItemEntity>()
 
-        for ((producto, cantidad) in nuevosItems) {
-            if (cantidad <= 0) continue
+        for (linea in nuevasLineas) {
+            if (linea.cantidad <= 0) continue
+            val producto = linea.producto
             val receta = obtenerRecetaDeProducto(producto.id)
             var costoUnitarioProducto = 0.0
             for (r in receta) {
@@ -645,22 +681,44 @@ interface TallerDao {
                     costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
                 }
             }
-            totalVenta += producto.precioVenta * cantidad
-            totalCosto += costoUnitarioProducto * cantidad
+            val precioUnitario = linea.precioUnitarioOverride
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: producto.precioVenta
+            val nombreLinea = linea.nombreProductoOverride
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "${producto.nombre} (${producto.genero})"
+            subtotalVenta += precioUnitario * linea.cantidad
+            totalCosto += costoUnitarioProducto * linea.cantidad
             itemsListos.add(
                 PedidoItemEntity(
                     pedidoId = pedidoOriginal.id,
                     productoId = producto.id,
-                    nombreProducto = "${producto.nombre} (${producto.genero})",
-                    cantidad = cantidad,
-                    precioUnitario = producto.precioVenta,
-                    costoMaterialUnitario = costoUnitarioProducto
+                    nombreProducto = nombreLinea,
+                    cantidad = linea.cantidad,
+                    precioUnitario = precioUnitario,
+                    costoMaterialUnitario = costoUnitarioProducto,
+                    variante = linea.variante.trim().take(160)
                 )
             )
         }
 
         if (itemsListos.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
+            return Result.failure(IllegalArgumentException("El pedido debe tener al menos un producto."))
+        }
+
+        for (ext in itemsExternos) {
+            subtotalVenta += ext.precioUnitario * ext.cantidad
+            totalCosto += ext.costoMaterialUnitario * ext.cantidad
+            itemsListos.add(ext.copy(id = 0, pedidoId = pedidoOriginal.id))
+        }
+
+        val descuentoAplicado = descuentoPrevio.coerceIn(0.0, subtotalVenta)
+        val totalVenta = (subtotalVenta - descuentoAplicado).coerceAtLeast(0.0)
+        val montoAbonadoAjustado = if (pedidoOriginal.pagoRecibido) {
+            totalVenta
+        } else {
+            pedidoOriginal.montoAbonado.coerceIn(0.0, totalVenta)
         }
 
         borrarItemsDePedido(pedidoOriginal.id)
@@ -674,7 +732,8 @@ interface TallerDao {
                 clienteTelefono = nuevoTelefono.trim().ifEmpty { "Sin teléfono" },
                 totalVenta = totalVenta,
                 totalCostoMateriales = totalCosto,
-                gananciaNeta = totalVenta - totalCosto
+                gananciaNeta = totalVenta - totalCosto,
+                montoAbonado = montoAbonadoAjustado
             )
         )
         return Result.success(Unit)
@@ -807,6 +866,7 @@ interface TallerDao {
         if (pedido.concretado) {
             val items = obtenerItemsDePedido(pedido.id)
             for (item in items) {
+                if (item.productoId <= 0) continue
                 val receta = obtenerRecetaDeProducto(item.productoId)
                 for (r in receta) {
                     val mat = obtenerMaterialPorId(r.materialId)
@@ -818,8 +878,6 @@ interface TallerDao {
         }
         actualizarPedido(
             pedido.copy(
-                pagoRecibido = false,
-                montoAbonado = 0.0,
                 concretado = false,
                 fechaConcretadoMillis = null
             )
@@ -832,14 +890,33 @@ interface TallerDao {
         nuevoCliente: String,
         nuevoTelefono: String,
         nuevosItems: List<Pair<ProductoEntity, Int>>
+    ): Result<Unit> = editarVentaConcretadaConLineas(
+        pedidoOriginal = pedidoOriginal,
+        nuevoCliente = nuevoCliente,
+        nuevoTelefono = nuevoTelefono,
+        nuevasLineas = nuevosItems.map { (producto, cantidad) ->
+            EditedOrderLineInput(producto = producto, cantidad = cantidad)
+        }
+    )
+
+    @Transaction
+    suspend fun editarVentaConcretadaConLineas(
+        pedidoOriginal: PedidoEntity,
+        nuevoCliente: String,
+        nuevoTelefono: String,
+        nuevasLineas: List<EditedOrderLineInput>
     ): Result<Unit> {
-        if (nuevosItems.isEmpty()) {
+        if (nuevasLineas.isEmpty()) {
             return Result.failure(IllegalArgumentException("La venta debe tener al menos un producto."))
         }
 
         val itemsAnteriores = obtenerItemsDePedido(pedidoOriginal.id)
+        val itemsExternos = itemsAnteriores.filter { it.productoId <= 0 }
+        val subtotalAnterior = itemsAnteriores.sumOf { it.precioUnitario * it.cantidad }
+        val descuentoPrevio = (subtotalAnterior - pedidoOriginal.totalVenta).coerceAtLeast(0.0)
         val consumoAnterior = mutableMapOf<Int, Double>()
         for (item in itemsAnteriores) {
+            if (item.productoId <= 0) continue
             val receta = obtenerRecetaDeProducto(item.productoId)
             for (r in receta) {
                 consumoAnterior[r.materialId] =
@@ -847,13 +924,14 @@ interface TallerDao {
             }
         }
 
-        var totalVenta = 0.0
+        var subtotalVenta = 0.0
         var totalCosto = 0.0
         val consumoNuevo = mutableMapOf<Int, Double>()
         val itemsListos = mutableListOf<PedidoItemEntity>()
 
-        for ((producto, cantidad) in nuevosItems) {
-            if (cantidad <= 0) continue
+        for (linea in nuevasLineas) {
+            if (linea.cantidad <= 0) continue
+            val producto = linea.producto
             val receta = obtenerRecetaDeProducto(producto.id)
             if (receta.isEmpty()) {
                 return Result.failure(
@@ -867,24 +945,38 @@ interface TallerDao {
                     costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
                 }
                 consumoNuevo[r.materialId] =
-                    (consumoNuevo[r.materialId] ?: 0.0) + (r.cantidadUsada * cantidad)
+                    (consumoNuevo[r.materialId] ?: 0.0) + (r.cantidadUsada * linea.cantidad)
             }
-            totalVenta += producto.precioVenta * cantidad
-            totalCosto += costoUnitarioProducto * cantidad
+            val precioUnitario = linea.precioUnitarioOverride
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+                ?: producto.precioVenta
+            val nombreLinea = linea.nombreProductoOverride
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: "${producto.nombre} (${producto.genero})"
+            subtotalVenta += precioUnitario * linea.cantidad
+            totalCosto += costoUnitarioProducto * linea.cantidad
             itemsListos.add(
                 PedidoItemEntity(
                     pedidoId = pedidoOriginal.id,
                     productoId = producto.id,
-                    nombreProducto = "${producto.nombre} (${producto.genero})",
-                    cantidad = cantidad,
-                    precioUnitario = producto.precioVenta,
-                    costoMaterialUnitario = costoUnitarioProducto
+                    nombreProducto = nombreLinea,
+                    cantidad = linea.cantidad,
+                    precioUnitario = precioUnitario,
+                    costoMaterialUnitario = costoUnitarioProducto,
+                    variante = linea.variante.trim().take(160)
                 )
             )
         }
 
         if (itemsListos.isEmpty()) {
             return Result.failure(IllegalArgumentException("Las cantidades deben ser mayores a 0."))
+        }
+
+        for (ext in itemsExternos) {
+            subtotalVenta += ext.precioUnitario * ext.cantidad
+            totalCosto += ext.costoMaterialUnitario * ext.cantidad
+            itemsListos.add(ext.copy(id = 0, pedidoId = pedidoOriginal.id))
         }
 
         for ((materialId, nuevoGasto) in consumoNuevo) {
@@ -908,6 +1000,9 @@ interface TallerDao {
         for ((materialId, gastoNuevo) in consumoNuevo) {
             restarCantidadMaterial(materialId, gastoNuevo)
         }
+
+        val descuentoAplicado = descuentoPrevio.coerceIn(0.0, subtotalVenta)
+        val totalVenta = (subtotalVenta - descuentoAplicado).coerceAtLeast(0.0)
 
         borrarItemsDePedido(pedidoOriginal.id)
         for (item in itemsListos) {
