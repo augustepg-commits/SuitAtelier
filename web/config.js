@@ -6,5 +6,7 @@ window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyD3qDzhkijVG_vkSaAUhcPtIaQ-qnmKr4M",
   authDomain: "gen-lang-client-0646800745.firebaseapp.com",
   projectId: "gen-lang-client-0646800745",
-  appId: ""
+  appId: "",
+  // ID de tu tienda para que el enlace sin "?t=..." (ej. bio de Instagram) abra directo tu catálogo.
+  defaultStoreId: "F6fJUJ9wPuYD9Y1yNPoUHzdhcnJ2"
 };

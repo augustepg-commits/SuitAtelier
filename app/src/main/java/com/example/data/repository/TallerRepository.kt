@@ -270,7 +270,8 @@ class TallerRepository(context: Context) {
             envioApellido = envioApellido,
             envioCedula = envioCedula,
             envioTelefono = envioTelefono,
-            envioOficina = envioOficina
+            envioOficina = envioOficina,
+            opcionesCatalogo = _opcionesCatalogo.value
         )
     }
 

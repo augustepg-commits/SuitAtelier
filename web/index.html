@@ -50,7 +50,7 @@
 <body>
   <header class="site-header">
     <div class="site-header-inner">
-      <a href="#inicio" class="brand-link" aria-label="Giulia Modisteria — Inicio">
+      <a href="#inicio" class="brand-link" aria-label="Giulia Modistería — Inicio">
         <span class="brand-monogram" aria-hidden="true">
           <svg viewBox="0 0 64 64">
             <path d="M29 24c0-6-4-10-9-10s-9 4-9 10v16c0 6 4 10 9 10s9-4 9-10V24z"></path>
@@ -62,7 +62,7 @@
         </span>
         <span class="brand-wordmark">
           <span class="brand-name">Giulia</span>
-          <span class="brand-sub">Modisteria</span>
+          <span class="brand-sub">Modistería</span>
         </span>
       </a>
 
@@ -113,7 +113,7 @@
               </div>
             </div>
 
-            <p id="store-title" class="hero-store-meta">Giulia Modisteria</p>
+            <p id="store-title" class="hero-store-meta">Giulia Modistería</p>
             <p id="store-subtitle" class="hero-desc">
               Accesorios de sastrería confeccionados en nuestro taller: corbatas, corbatines y tirantes en variedad de telas y colores para bodas, graduaciones y momentos especiales.
             </p>
@@ -126,7 +126,7 @@
 
           <div class="hero-taupe-frame">
             <div class="hero-mosaic-label">Productos · Toca para ver fotos</div>
-            <div class="hero-mosaic" aria-label="Accesos rápidos al catálogo de Giulia Modisteria">
+            <div class="hero-mosaic" aria-label="Accesos rápidos al catálogo de Giulia Modistería">
               <button type="button" class="hero-mosaic-btn" data-hero-cat="corbatas" aria-label="Ver fotos y precios de Corbatas">
                 <span class="hero-card-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -231,6 +231,11 @@
 
           <div id="productos-galeria-tabs" class="categoria-tabs hidden" role="tablist" aria-label="Categorías de productos"></div>
           <div id="productos-galeria-grid" class="clientes-grid"></div>
+          <div class="gallery-cta-wrap">
+            <button type="button" id="productos-galeria-order-btn" class="hero-btn-primary gallery-order-cta">
+              Pedir este modelo →
+            </button>
+          </div>
           <p class="clientes-hint">Toca cualquier foto para ampliarla y ver cada detalle.</p>
         </section>
       </div>
@@ -273,421 +278,530 @@
       </div>
 
       <section id="checkout-card" class="card hidden" style="margin-top: 20px;">
-        <h2 class="section-title">Tu carrito y datos</h2>
+        <div class="checkout-card-header">
+          <h2 class="section-title" style="margin:0;">Finaliza tu pedido</h2>
+          <span id="draft-saved-badge" class="draft-saved-badge hidden">✓ Borrador guardado</span>
+        </div>
+
         <div id="bcv-rate-bar" class="rate-pill-bar">
           <div class="rate-pill-text">
             <strong id="bcv-rate-label">Tasa Euro BCV: cargando…</strong>
-            <span id="bcv-rate-sub">Usada para calcular pagos en Bolívares y Binance</span>
+            <span id="bcv-rate-sub">Precios en Euros (€) • Equivalente en Bolívares y Binance</span>
           </div>
           <button type="button" id="refresh-bcv-btn" class="mini-btn">↻ Actualizar</button>
         </div>
-        <div class="step-heading first">
-          <span class="step-badge">1</span>
-          <span>Revisa tu pedido</span>
-        </div>
-        <div id="cart-summary"></div>
 
-        <form id="order-form" style="margin-top: 12px;" novalidate>
+        <nav id="checkout-stepper" class="checkout-stepper" aria-label="Pasos de compra">
+          <button type="button" class="stepper-step active" data-step-btn="1" aria-current="step">
+            <span class="stepper-num">1</span>
+            <span class="stepper-lbl">Pedido</span>
+          </button>
+          <button type="button" class="stepper-step" data-step-btn="2">
+            <span class="stepper-num">2</span>
+            <span class="stepper-lbl">Contacto</span>
+          </button>
+          <button type="button" class="stepper-step" data-step-btn="3">
+            <span class="stepper-num">3</span>
+            <span class="stepper-lbl">Entrega</span>
+          </button>
+          <button type="button" class="stepper-step" data-step-btn="4">
+            <span class="stepper-num">4</span>
+            <span class="stepper-lbl">Pago</span>
+          </button>
+        </nav>
+
+        <form id="order-form" novalidate>
           <div id="form-error" class="banner error hidden" role="alert"></div>
 
-          <div class="step-heading">
-            <span class="step-badge">2</span>
-            <span>Tus datos de contacto</span>
+          <!-- PASO 1: Revisa tu pedido -->
+          <div id="wizard-step-1" class="wizard-panel" data-step-panel="1">
+            <div class="step-heading first">
+              <span class="step-badge">1</span>
+              <span>Revisa tu pedido</span>
+            </div>
+            <p class="step-subcopy">Ajusta cantidades, quita artículos o verifica el color, público y pliegue de cada pieza.</p>
+            <div id="step1-variant-warning" class="banner warning hidden" role="alert"></div>
+            <div id="cart-summary"></div>
+            <div class="wizard-nav end">
+              <button type="button" id="wizard-next-1" class="btn-primary">
+                Continuar: Tus datos →
+              </button>
+            </div>
           </div>
 
-          <div class="field">
-            <label for="client-name">Tu nombre completo *</label>
-            <input
-              id="client-name"
-              type="text"
-              maxlength="150"
-              required
-              autocomplete="name"
-              placeholder="Ej. María Pérez"
-            />
-          </div>
+          <!-- PASO 2: Tus datos de contacto -->
+          <div id="wizard-step-2" class="wizard-panel hidden" data-step-panel="2">
+            <div class="step-heading first">
+              <span class="step-badge">2</span>
+              <span>Tus datos de contacto</span>
+            </div>
 
-          <div class="field">
-            <label for="client-phone">Número de teléfono / WhatsApp *</label>
-            <div class="phone-row">
-              <select
-                id="client-phone-code"
-                class="phone-code-select"
-                aria-label="Código de país"
-              ></select>
+            <div class="field">
+              <label for="client-name">Tu nombre completo *</label>
               <input
-                id="client-phone"
-                type="tel"
-                maxlength="40"
-                required
-                autocomplete="tel-national"
-                placeholder="414 123 4567"
-              />
-            </div>
-          </div>
-
-          <div class="step-heading">
-            <span class="step-badge">3</span>
-            <span>¿Cómo deseas recibirlo?</span>
-          </div>
-
-          <div class="field">
-            <label id="delivery-label" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Método de entrega *</label>
-            <div
-              id="delivery-group"
-              class="delivery-group"
-              role="radiogroup"
-              aria-labelledby="delivery-label"
-            >
-              <button
-                type="button"
-                class="delivery-btn active"
-                data-delivery="retiro"
-                role="radio"
-                aria-checked="true"
-              >
-                <span>🏪</span><span>Retiro en persona</span>
-              </button>
-              <button
-                type="button"
-                class="delivery-btn"
-                data-delivery="delivery"
-                role="radio"
-                aria-checked="false"
-              >
-                <span>🛵</span><span>Delivery</span>
-              </button>
-              <button
-                type="button"
-                class="delivery-btn"
-                data-delivery="envio_nacional"
-                role="radio"
-                aria-checked="false"
-              >
-                <span>📦</span><span>Envío nacional</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="delivery-panel" class="pay-box hidden">
-            <div id="delivery-config-warning" class="banner error hidden" style="margin-bottom: 10px;"></div>
-
-            <div id="delivery-maps-wrap">
-              <div class="field" style="margin-bottom: 8px;">
-                <label for="delivery-address-input">Tu ubicación exacta para el Delivery *</label>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;">
-                  <input
-                    id="delivery-address-input"
-                    type="text"
-                    maxlength="300"
-                    placeholder="Busca tu urbanización, calle o punto de referencia…"
-                    style="flex:1 1 200px;min-width:0;"
-                  />
-                  <button type="button" id="delivery-search-btn" class="mini-btn" style="min-height:48px;">
-                    🔍 Buscar
-                  </button>
-                  <button type="button" id="delivery-gps-btn" class="mini-btn" style="min-height:48px;">
-                    📍 Mi ubicación
-                  </button>
-                </div>
-                <div id="delivery-search-results" class="map-search-results hidden"></div>
-              </div>
-              <p class="helper-text" style="text-align:left;margin:0 0 6px;">
-                Busca tu zona, usa tu ubicación actual o toca/arrastra el pin en el mapa para calcular la tarifa del Delivery.
-              </p>
-              <div id="delivery-map" class="map-canvas"></div>
-              <div id="delivery-quote-card" class="delivery-quote-card hidden">
-                <strong id="delivery-quote-price">Delivery: $0.00</strong>
-                <span id="delivery-quote-eta"></span>
-                <span id="delivery-quote-address"></span>
-              </div>
-              <div id="delivery-route-error" class="banner error hidden" style="margin-top: 8px; margin-bottom: 0;"></div>
-            </div>
-
-            <div id="delivery-manual-wrap" class="field hidden" style="margin-bottom: 0;">
-              <label for="delivery-manual-address">Dirección de entrega *</label>
-              <input
-                id="delivery-manual-address"
+                id="client-name"
                 type="text"
-                maxlength="300"
-                placeholder="Ej. Urbanización, calle, casa o edificio y punto de referencia"
+                maxlength="150"
+                required
+                autocomplete="name"
+                placeholder="Ej. María Pérez"
               />
+              <p id="err-client-name" class="field-error hidden" role="alert"></p>
+            </div>
+
+            <div class="field">
+              <label for="client-phone">Número de teléfono / WhatsApp *</label>
+              <div class="phone-row">
+                <select
+                  id="client-phone-code"
+                  class="phone-code-select"
+                  aria-label="Código de país"
+                ></select>
+                <input
+                  id="client-phone"
+                  type="tel"
+                  maxlength="40"
+                  required
+                  autocomplete="tel-national"
+                  placeholder="414 123 4567"
+                />
+              </div>
+              <p id="err-client-phone" class="field-error hidden" role="alert"></p>
+            </div>
+
+            <div class="wizard-nav">
+              <button type="button" class="btn-secondary wizard-back-btn" data-step-back="1">← Atrás</button>
+              <button type="button" id="wizard-next-2" class="btn-primary">Continuar: Entrega →</button>
             </div>
           </div>
 
-          <div id="envio-panel" class="pay-box hidden">
-            <label id="courier-label" style="display:block;font-size:0.88rem;font-weight:700;margin-bottom:8px;">
-              Elige la empresa de envío nacional *
-            </label>
-            <div
-              id="courier-group"
-              class="courier-grid"
-              role="radiogroup"
-              aria-labelledby="courier-label"
-            >
-              <button type="button" class="courier-card" data-courier="mrw" role="radio" aria-checked="false" aria-label="MRW">
-                <span class="courier-logo-box">
-                  <img class="courier-logo" src="./assets/logo-mrw.png" alt="Logo MRW Venezuela" loading="lazy" />
-                </span>
-                <span class="courier-sub">Envíos nacionales</span>
-              </button>
-
-              <button type="button" class="courier-card" data-courier="tealca" role="radio" aria-checked="false" aria-label="Tealca">
-                <span class="courier-logo-box">
-                  <img class="courier-logo" src="./assets/logo-tealca.png" alt="Logo Tealca" loading="lazy" />
-                </span>
-                <span class="courier-sub">Agencia a agencia</span>
-              </button>
-
-              <button type="button" class="courier-card" data-courier="zoom" role="radio" aria-checked="false" aria-label="Zoom">
-                <span class="courier-logo-box">
-                  <img class="courier-logo" src="./assets/logo-zoom.png" alt="Logo Zoom" loading="lazy" />
-                </span>
-                <span class="courier-sub">Envíos nacionales</span>
-              </button>
+          <!-- PASO 3: Entrega -->
+          <div id="wizard-step-3" class="wizard-panel hidden" data-step-panel="3">
+            <div class="step-heading first">
+              <span class="step-badge">3</span>
+              <span>¿Cómo deseas recibirlo?</span>
             </div>
 
-            <div id="envio-fields-wrap" class="hidden">
-              <div class="two-col-fields">
-                <div class="field">
-                  <label for="envio-nombre">Nombre *</label>
-                  <input id="envio-nombre" type="text" maxlength="100" placeholder="Ej. Ana" />
-                </div>
-                <div class="field">
-                  <label for="envio-apellido">Apellido *</label>
-                  <input id="envio-apellido" type="text" maxlength="100" placeholder="Ej. López" />
-                </div>
-              </div>
-              <div class="two-col-fields">
-                <div class="field">
-                  <label for="envio-cedula">Cédula *</label>
-                  <input id="envio-cedula" type="text" maxlength="40" placeholder="Ej. V-20111222" />
-                </div>
-                <div class="field">
-                  <label for="envio-telefono">Número de teléfono *</label>
-                  <input id="envio-telefono" type="tel" maxlength="40" placeholder="Ej. +58 412 1234567" />
-                </div>
-              </div>
-              <div class="field" style="margin-bottom: 0;">
-                <label for="envio-oficina">Dirección de la oficina donde quieres que llegue *</label>
-                <textarea
-                  id="envio-oficina"
-                  rows="2"
-                  maxlength="300"
-                  placeholder="Ej. Oficina MRW / Tealca / Zoom Chacao, Av. Francisco de Miranda…"
-                ></textarea>
-              </div>
-            </div>
-          </div>
-
-          <div class="step-heading">
-            <span class="step-badge">4</span>
-            <span>¿Cómo deseas pagar?</span>
-          </div>
-
-          <div class="field">
-            <label id="payment-mode-label" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Modalidad de pago *</label>
-            <div class="benefits-card">
-              <h3>⚡ Opciones de pago</h3>
-              <ul class="benefits-list">
-                <li><strong>Pagar ahora (100%):</strong> iniciamos la <strong>fabricación de inmediato</strong>.</li>
-                <li><strong>Pagar abono:</strong> aseguras tus telas y reservas tu fecha.</li>
-                <li><strong>Pagar luego:</strong> queda registrado hasta coordinar el pago por WhatsApp.</li>
-              </ul>
-            </div>
-            <div
-              id="payment-mode-group"
-              class="pay-mode-group"
-              role="radiogroup"
-              aria-labelledby="payment-mode-label"
-            >
-              <button
-                type="button"
-                class="pay-mode-btn"
-                data-pay-mode="pago_completo"
-                role="radio"
-                aria-checked="false"
+            <div class="field">
+              <label id="delivery-label" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Método de entrega *</label>
+              <div
+                id="delivery-group"
+                class="delivery-group"
+                role="radiogroup"
+                aria-labelledby="delivery-label"
               >
-                <strong>Pagar ahora</strong>
-                <span>100% total</span>
-              </button>
-              <button
-                type="button"
-                class="pay-mode-btn"
-                data-pay-mode="abono"
-                role="radio"
-                aria-checked="false"
-              >
-                <strong>Pagar abono</strong>
-                <span>Monto parcial</span>
-              </button>
-              <button
-                type="button"
-                class="pay-mode-btn active"
-                data-pay-mode="pagar_luego"
-                role="radio"
-                aria-checked="true"
-              >
-                <strong>Pagar luego</strong>
-                <span>Al coordinar</span>
-              </button>
-            </div>
-          </div>
-
-          <div id="fabricacion-notice" class="notice-fabricacion hidden">
-            ⚡ Al pagar el total completo, tu pedido empieza a fabricarse desde este mismo momento.
-          </div>
-
-          <div id="abono-panel" class="pay-box hidden">
-            <div class="field" style="margin-bottom: 6px;">
-              <label for="abono-usd-input">Monto del abono (en USD)</label>
-              <div class="abono-presets">
-                <button type="button" id="abono-preset-50" class="phone-chip">50%</button>
-                <button type="button" id="abono-preset-30" class="phone-chip">30%</button>
+                <button
+                  type="button"
+                  class="delivery-btn active"
+                  data-delivery="retiro"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  <span>🏪</span><span>Retiro en persona</span>
+                </button>
+                <button
+                  type="button"
+                  class="delivery-btn"
+                  data-delivery="delivery"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  <span>🛵</span><span>Delivery</span>
+                </button>
+                <button
+                  type="button"
+                  class="delivery-btn"
+                  data-delivery="envio_nacional"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  <span>📦</span><span>Envío nacional</span>
+                </button>
               </div>
-              <input
-                id="abono-usd-input"
-                type="number"
-                step="0.01"
-                min="0.01"
-                inputmode="decimal"
-                placeholder="Ej. 15.00"
-              />
-              <p id="abono-bs-hint" class="bs-sub" style="margin: 6px 0 0;"></p>
-            </div>
-          </div>
-
-          <div id="payment-details-panel" class="pay-box hidden">
-            <label style="display:block;font-size:0.88rem;font-weight:700;margin-bottom:8px;">
-              Elige cómo deseas pagar
-            </label>
-            <p id="binance-savings-hint" class="binance-savings-hint hidden"></p>
-            <div id="payment-method-tabs" class="pay-tabs"></div>
-            <div id="payment-account-chips" class="bank-chips"></div>
-            <div id="payment-account-card" class="account-card"></div>
-            <div id="payment-no-methods" class="banner error hidden" style="margin-bottom: 10px;">
-              El taller aún no tiene cuentas activas publicadas para pagos en línea. Puedes elegir «Pagar luego».
             </div>
 
-            <div class="proof-card">
-              <p class="proof-card-title">📋 Datos y comprobante de tu pago</p>
-              <p id="payer-section-sub" class="proof-card-sub">
-                Completa los datos desde donde realizaste el pago y adjunta una foto del comprobante para confirmarlo más rápido.
-              </p>
+            <div id="delivery-panel" class="pay-box hidden">
+              <div id="delivery-config-warning" class="banner error hidden" style="margin-bottom: 10px;"></div>
 
-              <div id="payer-bank-wrap">
-                <div class="two-col-fields">
-                  <div class="field">
-                    <label for="payer-bank-input">Banco desde el que pagaste</label>
+              <div id="delivery-maps-wrap">
+                <div class="field" style="margin-bottom: 8px;">
+                  <label for="delivery-address-input">Tu ubicación exacta para el Delivery *</label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;">
                     <input
-                      id="payer-bank-input"
+                      id="delivery-address-input"
                       type="text"
-                      maxlength="60"
-                      placeholder="Ej. Banesco, Venezuela, Mercantil"
+                      maxlength="300"
+                      placeholder="Busca tu urbanización, calle o punto de referencia…"
+                      style="flex:1 1 200px;min-width:0;"
                     />
-                  </div>
-                  <div id="payer-phone-field" class="field">
-                    <label for="payer-phone-input">Teléfono emisor (Pago Móvil)</label>
-                    <input
-                      id="payer-phone-input"
-                      type="tel"
-                      maxlength="30"
-                      placeholder="Ej. 0414 1234567"
-                    />
-                  </div>
-                </div>
-                <div class="field">
-                  <label id="payer-id-label" for="payer-id-input">Cédula / RIF del titular</label>
-                  <input
-                    id="payer-id-input"
-                    type="text"
-                    maxlength="60"
-                    placeholder="Ej. V-20111222"
-                  />
-                </div>
-              </div>
-
-              <div id="payer-binance-wrap" class="hidden">
-                <div class="field">
-                  <label for="payer-binance-input">Tu correo, usuario o Pay ID de Binance</label>
-                  <input
-                    id="payer-binance-input"
-                    type="text"
-                    maxlength="100"
-                    placeholder="Ej. tucorreo@email.com o tu Pay ID"
-                  />
-                </div>
-              </div>
-
-              <div class="field" style="margin-bottom: 0;">
-                <label id="payment-ref-label" for="payment-ref-input">Número de referencia / comprobante *</label>
-                <input
-                  id="payment-ref-input"
-                  type="text"
-                  maxlength="120"
-                  placeholder="Ej. últimos 6 dígitos o ID de transacción"
-                />
-                <p id="payment-ref-hint" class="pay-ref-hint">
-                  Después de realizar el pago, escribe aquí el número de comprobante para verificarlo más rápido.
-                </p>
-              </div>
-
-              <div id="proof-upload-box" class="proof-upload-box">
-                <input
-                  id="payment-proof-input"
-                  class="proof-file-input"
-                  type="file"
-                  accept="image/*"
-                />
-                <label id="payment-proof-trigger" for="payment-proof-input" class="proof-upload-btn">
-                  📷 Subir foto del comprobante
-                </label>
-                <p id="proof-upload-helper" class="pay-ref-hint" style="margin-top: 6px;">
-                  Captura de pantalla o foto clara (se comprime automáticamente para enviarse rápido).
-                </p>
-                <div id="proof-preview-wrap" class="proof-preview-wrap hidden">
-                  <img id="payment-proof-preview" class="proof-preview-img" src="" alt="Vista previa del comprobante de pago" />
-                  <p id="proof-status-text" class="proof-status-text">✓ Foto lista para enviar</p>
-                  <div class="proof-preview-actions">
-                    <label for="payment-proof-input" class="mini-btn" style="display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;">
-                      Cambiar foto
-                    </label>
-                    <button type="button" id="remove-proof-btn" class="mini-btn" style="min-height:44px;padding:8px 14px;color:#B42318;">
-                      Quitar
+                    <button type="button" id="delivery-search-btn" class="mini-btn" style="min-height:48px;">
+                      🔍 Buscar
+                    </button>
+                    <button type="button" id="delivery-gps-btn" class="mini-btn" style="min-height:48px;">
+                      📍 Mi ubicación
                     </button>
                   </div>
+                  <div id="delivery-search-results" class="map-search-results hidden"></div>
                 </div>
-                <p id="proof-error-text" class="proof-error-text hidden"></p>
+                <p class="helper-text" style="text-align:left;margin:0 0 6px;">
+                  Busca tu zona, usa tu ubicación actual o toca/arrastra el pin en el mapa para calcular la tarifa del Delivery.
+                </p>
+                <div id="delivery-map" class="map-canvas"></div>
+                <div id="delivery-loading-bar" class="delivery-loading-bar hidden" role="status">
+                  ⏳ Calculando ruta y tarifa de delivery…
+                </div>
+                <div id="delivery-quote-card" class="delivery-quote-card hidden">
+                  <strong id="delivery-quote-price">Delivery: €0.00</strong>
+                  <span id="delivery-quote-eta"></span>
+                  <span id="delivery-quote-address"></span>
+                </div>
+                <div id="delivery-route-error" class="banner error hidden" style="margin-top: 8px; margin-bottom: 0;"></div>
               </div>
+
+              <div id="delivery-manual-wrap" class="field hidden" style="margin-bottom: 0;">
+                <label for="delivery-manual-address">Dirección de entrega *</label>
+                <input
+                  id="delivery-manual-address"
+                  type="text"
+                  maxlength="300"
+                  placeholder="Ej. Urbanización, calle, casa o edificio y punto de referencia"
+                />
+                <p id="err-delivery-manual" class="field-error hidden" role="alert"></p>
+              </div>
+
+              <div id="delivery-ref-wrap" class="field" style="margin-top: 10px; margin-bottom: 0;">
+                <label for="delivery-ref-input">Apto, casa o punto de referencia (opcional)</label>
+                <input
+                  id="delivery-ref-input"
+                  type="text"
+                  maxlength="160"
+                  placeholder="Ej. Torre B, piso 3, portón marrón frente a la farmacia"
+                />
+              </div>
+              <p id="err-delivery" class="field-error hidden" role="alert"></p>
+            </div>
+
+            <div id="envio-panel" class="pay-box hidden">
+              <div class="envio-header-row">
+                <label id="courier-label" style="display:block;font-size:0.88rem;font-weight:700;margin:0;">
+                  Elige la empresa de envío nacional *
+                </label>
+                <button type="button" id="envio-copy-contact-btn" class="mini-btn" style="min-height:44px;">
+                  ↻ Usar mis datos del Paso 2
+                </button>
+              </div>
+              <div
+                id="courier-group"
+                class="courier-grid"
+                role="radiogroup"
+                aria-labelledby="courier-label"
+              >
+                <button type="button" class="courier-card" data-courier="mrw" role="radio" aria-checked="false" aria-label="MRW">
+                  <span class="courier-logo-box">
+                    <img class="courier-logo" src="./assets/logo-mrw.png" alt="Logo MRW Venezuela" loading="lazy" />
+                  </span>
+                  <span class="courier-sub">Envíos nacionales</span>
+                </button>
+
+                <button type="button" class="courier-card" data-courier="tealca" role="radio" aria-checked="false" aria-label="Tealca">
+                  <span class="courier-logo-box">
+                    <img class="courier-logo" src="./assets/logo-tealca.png" alt="Logo Tealca" loading="lazy" />
+                  </span>
+                  <span class="courier-sub">Agencia a agencia</span>
+                </button>
+
+                <button type="button" class="courier-card" data-courier="zoom" role="radio" aria-checked="false" aria-label="Zoom">
+                  <span class="courier-logo-box">
+                    <img class="courier-logo" src="./assets/logo-zoom.png" alt="Logo Zoom" loading="lazy" />
+                  </span>
+                  <span class="courier-sub">Envíos nacionales</span>
+                </button>
+              </div>
+              <p id="err-envio-courier" class="field-error hidden" role="alert"></p>
+
+              <div id="envio-fields-wrap" class="hidden">
+                <div class="two-col-fields">
+                  <div class="field">
+                    <label for="envio-nombre">Nombre *</label>
+                    <input id="envio-nombre" type="text" maxlength="100" placeholder="Ej. Ana" />
+                    <p id="err-envio-nombre" class="field-error hidden" role="alert"></p>
+                  </div>
+                  <div class="field">
+                    <label for="envio-apellido">Apellido *</label>
+                    <input id="envio-apellido" type="text" maxlength="100" placeholder="Ej. López" />
+                    <p id="err-envio-apellido" class="field-error hidden" role="alert"></p>
+                  </div>
+                </div>
+                <div class="two-col-fields">
+                  <div class="field">
+                    <label for="envio-cedula">Cédula *</label>
+                    <input id="envio-cedula" type="text" maxlength="40" placeholder="Ej. V-20111222" />
+                    <p id="err-envio-cedula" class="field-error hidden" role="alert"></p>
+                  </div>
+                  <div class="field">
+                    <label for="envio-telefono">Número de teléfono *</label>
+                    <div class="phone-row">
+                      <select
+                        id="envio-phone-code"
+                        class="phone-code-select"
+                        aria-label="Código de país del destinatario"
+                      ></select>
+                      <input id="envio-telefono" type="tel" maxlength="40" placeholder="412 1234567" />
+                    </div>
+                    <p id="err-envio-telefono" class="field-error hidden" role="alert"></p>
+                  </div>
+                </div>
+                <div class="field" style="margin-bottom: 0;">
+                  <label for="envio-oficina">Dirección de la oficina donde quieres que llegue *</label>
+                  <textarea
+                    id="envio-oficina"
+                    rows="2"
+                    maxlength="300"
+                    placeholder="Ej. Oficina MRW / Tealca / Zoom Chacao, Av. Francisco de Miranda…"
+                  ></textarea>
+                  <p id="err-envio-oficina" class="field-error hidden" role="alert"></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="wizard-nav">
+              <button type="button" class="btn-secondary wizard-back-btn" data-step-back="2">← Atrás</button>
+              <button type="button" id="wizard-next-3" class="btn-primary">Continuar: Pago →</button>
             </div>
           </div>
 
-          <div class="field">
-            <label for="client-notes">Notas del pedido (opcional)</label>
-            <textarea
-              id="client-notes"
-              rows="2"
-              maxlength="500"
-              placeholder="Hora aproximada de retiro, color o talla"
-            ></textarea>
-          </div>
+          <!-- PASO 4: Pago y confirmación -->
+          <div id="wizard-step-4" class="wizard-panel hidden" data-step-panel="4">
+            <div class="step-heading first">
+              <span class="step-badge">4</span>
+              <span>¿Cómo deseas pagar?</span>
+            </div>
 
-          <button type="submit" id="submit-order-btn" class="btn-primary">
-            Enviar pedido
-          </button>
-          <p id="auth-hint" class="helper-text">
-            Tu pedido llegará directamente al taller sin necesidad de iniciar sesión.
-          </p>
+            <div id="step4-summary-pill" class="step4-summary-pill"></div>
+            <div id="delivery-added-notice" class="banner warning hidden"></div>
+
+            <div class="field">
+              <label id="payment-mode-label" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Modalidad de pago *</label>
+              <div class="benefits-card">
+                <h3>⚡ Opciones de pago</h3>
+                <ul class="benefits-list">
+                  <li><strong>Pagar ahora (100%):</strong> iniciamos la <strong>fabricación de inmediato</strong>.</li>
+                  <li><strong>Pagar abono:</strong> aseguras tus telas y reservas tu fecha.</li>
+                  <li><strong>Pagar luego:</strong> queda registrado hasta coordinar el pago por WhatsApp.</li>
+                </ul>
+              </div>
+              <div
+                id="payment-mode-group"
+                class="pay-mode-group"
+                role="radiogroup"
+                aria-labelledby="payment-mode-label"
+              >
+                <button
+                  type="button"
+                  class="pay-mode-btn"
+                  data-pay-mode="pago_completo"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  <strong>Pagar ahora</strong>
+                  <span>100% total</span>
+                </button>
+                <button
+                  type="button"
+                  class="pay-mode-btn"
+                  data-pay-mode="abono"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  <strong>Pagar abono</strong>
+                  <span>Monto parcial</span>
+                </button>
+                <button
+                  type="button"
+                  class="pay-mode-btn active"
+                  data-pay-mode="pagar_luego"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  <strong>Pagar luego</strong>
+                  <span>Al coordinar</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="fabricacion-notice" class="notice-fabricacion hidden">
+              ⚡ Al pagar el total completo, tu pedido empieza a fabricarse desde este mismo momento.
+            </div>
+
+            <div id="abono-panel" class="pay-box hidden">
+              <div class="field" style="margin-bottom: 6px;">
+                <label for="abono-usd-input">Monto del abono (en Euros €)</label>
+                <div class="abono-presets">
+                  <button type="button" id="abono-preset-50" class="phone-chip">50%</button>
+                  <button type="button" id="abono-preset-30" class="phone-chip">30%</button>
+                </div>
+                <input
+                  id="abono-usd-input"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  inputmode="decimal"
+                  placeholder="Ej. 15.00"
+                />
+                <p id="err-abono-input" class="field-error hidden" role="alert"></p>
+                <p id="abono-bs-hint" class="bs-sub" style="margin: 6px 0 0;"></p>
+              </div>
+            </div>
+
+            <div id="payment-details-panel" class="pay-box hidden">
+              <label style="display:block;font-size:0.88rem;font-weight:700;margin-bottom:8px;">
+                Elige cómo deseas pagar
+              </label>
+              <p id="binance-savings-hint" class="binance-savings-hint hidden"></p>
+              <div id="payment-method-tabs" class="pay-tabs"></div>
+              <div id="payment-account-chips" class="bank-chips"></div>
+              <div id="payment-account-card" class="account-card"></div>
+              <div id="payment-no-methods" class="banner error hidden" style="margin-bottom: 10px;">
+                El taller aún no tiene cuentas activas publicadas para pagos en línea. Puedes elegir «Pagar luego».
+              </div>
+
+              <div class="proof-card">
+                <p class="proof-card-title">📋 Datos y comprobante de tu pago</p>
+                <p id="payer-section-sub" class="proof-card-sub">
+                  Completa los datos desde donde realizaste el pago y adjunta una foto del comprobante para confirmarlo más rápido.
+                </p>
+
+                <div id="payer-bank-wrap">
+                  <div class="two-col-fields">
+                    <div class="field">
+                      <label for="payer-bank-input">Banco desde el que pagaste</label>
+                      <input
+                        id="payer-bank-input"
+                        type="text"
+                        maxlength="60"
+                        placeholder="Ej. Banesco, Venezuela, Mercantil"
+                      />
+                    </div>
+                    <div id="payer-phone-field" class="field">
+                      <label for="payer-phone-input">Teléfono emisor (Pago Móvil)</label>
+                      <input
+                        id="payer-phone-input"
+                        type="tel"
+                        maxlength="30"
+                        placeholder="Ej. 0414 1234567"
+                      />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label id="payer-id-label" for="payer-id-input">Cédula / RIF del titular</label>
+                    <input
+                      id="payer-id-input"
+                      type="text"
+                      maxlength="60"
+                      placeholder="Ej. V-20111222"
+                    />
+                  </div>
+                </div>
+
+                <div id="payer-binance-wrap" class="hidden">
+                  <div class="field">
+                    <label for="payer-binance-input">Tu correo, usuario o Pay ID de Binance</label>
+                    <input
+                      id="payer-binance-input"
+                      type="text"
+                      maxlength="100"
+                      placeholder="Ej. tucorreo@email.com o tu Pay ID"
+                    />
+                  </div>
+                </div>
+
+                <div class="field" style="margin-bottom: 0;">
+                  <label id="payment-ref-label" for="payment-ref-input">Número de referencia / comprobante *</label>
+                  <input
+                    id="payment-ref-input"
+                    type="text"
+                    maxlength="120"
+                    placeholder="Ej. últimos 6 dígitos o ID de transacción"
+                  />
+                  <p id="err-payment-ref" class="field-error hidden" role="alert"></p>
+                  <p id="payment-ref-hint" class="pay-ref-hint">
+                    Después de realizar el pago, escribe aquí el número de comprobante para verificarlo más rápido.
+                  </p>
+                </div>
+
+                <div id="proof-upload-box" class="proof-upload-box">
+                  <input
+                    id="payment-proof-input"
+                    class="proof-file-input"
+                    type="file"
+                    accept="image/*"
+                  />
+                  <label id="payment-proof-trigger" for="payment-proof-input" class="proof-upload-btn">
+                    📷 Subir foto del comprobante (recomendado)
+                  </label>
+                  <p id="proof-upload-helper" class="pay-ref-hint" style="margin-top: 6px;">
+                    Captura de pantalla o foto clara (se comprime automáticamente para enviarse rápido).
+                  </p>
+                  <div id="proof-preview-wrap" class="proof-preview-wrap hidden">
+                    <img id="payment-proof-preview" class="proof-preview-img" src="" alt="Vista previa del comprobante de pago" />
+                    <p id="proof-status-text" class="proof-status-text">✓ Foto lista para enviar</p>
+                    <div class="proof-preview-actions">
+                      <label for="payment-proof-input" class="mini-btn" style="display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;">
+                        Cambiar foto
+                      </label>
+                      <button type="button" id="remove-proof-btn" class="mini-btn" style="min-height:44px;padding:8px 14px;color:#B42318;">
+                        Quitar
+                      </button>
+                    </div>
+                  </div>
+                  <p id="proof-error-text" class="proof-error-text hidden"></p>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="client-notes">Notas del pedido (opcional)</label>
+              <textarea
+                id="client-notes"
+                rows="2"
+                maxlength="500"
+                placeholder="Hora aproximada de retiro, indicación especial o combinación"
+              ></textarea>
+            </div>
+
+            <div class="wizard-nav">
+              <button type="button" class="btn-secondary wizard-back-btn" data-step-back="3">← Atrás</button>
+              <button type="submit" id="submit-order-btn" class="btn-primary">
+                Enviar pedido
+              </button>
+            </div>
+            <p id="auth-hint" class="helper-text">
+              Tu pedido llegará directamente al taller sin necesidad de iniciar sesión. Tus datos se guardan temporalmente por si necesitas abrir tu app del banco.
+            </p>
+          </div>
         </form>
       </section>
     </section>
 
     <section id="success-view" class="card status-box hidden">
       <div class="banner ok">¡Tu pedido fue enviado correctamente!</div>
+      <div id="success-order-code" class="order-code-badge hidden"></div>
       <h2 id="success-title">Gracias por tu pedido</h2>
       <p id="success-subtitle">El taller ya lo recibió en su lista de pedidos pendientes.</p>
       <div id="success-summary" style="text-align: left; margin: 18px 0;"></div>
-      <button type="button" id="new-order-btn" class="btn-secondary">Hacer otro pedido</button>
+      <div class="success-actions">
+        <a
+          id="success-whatsapp-btn"
+          class="btn-whatsapp"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Enviar resumen por WhatsApp
+        </a>
+        <button type="button" id="success-copy-btn" class="btn-secondary">Copiar resumen</button>
+        <button type="button" id="new-order-btn" class="btn-secondary">Hacer otro pedido</button>
+      </div>
     </section>
   </main>
 
@@ -842,11 +956,11 @@
   <footer class="site-footer">
     <div class="site-footer-inner">
       <div class="footer-brand">
-        <strong>Giulia Modisteria</strong>
+        <strong>Giulia Modistería</strong>
         <span aria-hidden="true">|</span>
         <span>Somos Fabricantes</span>
       </div>
-      <p class="footer-copy">© <span id="footer-year"></span> Giulia Modisteria · San Diego, Carabobo.</p>
+      <p class="footer-copy">© <span id="footer-year"></span> Giulia Modistería · San Diego, Carabobo.</p>
     </div>
   </footer>
 

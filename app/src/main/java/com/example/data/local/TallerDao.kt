@@ -6,6 +6,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.example.data.repository.OpcionesCatalogoConfig
+import com.example.data.repository.defaultOpcionesCatalogoConfig
 import com.example.util.formatearNumero
 import kotlinx.coroutines.flow.Flow
 
@@ -337,7 +339,8 @@ interface TallerDao {
         envioApellido: String = "",
         envioCedula: String = "",
         envioTelefono: String = "",
-        envioOficina: String = ""
+        envioOficina: String = "",
+        opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig()
     ): Result<PedidoEntity> {
         if (itemsWeb.isEmpty()) {
             return Result.failure(IllegalArgumentException("El pedido web no contiene productos."))
@@ -362,9 +365,6 @@ interface TallerDao {
                         costoUnitarioProducto += r.cantidadUsada * mat.costoUnitario
                     }
                 }
-                val precioAutoritativo = productoLocal.precioVenta.coerceAtLeast(0.0)
-                totalVenta += precioAutoritativo * cantidad
-                totalCosto += costoUnitarioProducto * cantidad
                 val trimmedWebName = linea.nombreProducto.trim()
                 val nombreBase = productoLocal.nombre.trim()
                 val varianteExtra = if (nombreBase.isNotEmpty() && trimmedWebName.startsWith(nombreBase, ignoreCase = true)) {
@@ -379,8 +379,21 @@ interface TallerDao {
                         trimmedWebName.substring(idxOpen + 1, idxClose).trim()
                     } else ""
                 }
-                val generoEnVariante = listOf("caballero", "dama", "niño", "nino", "niña", "nina")
-                    .any { g -> varianteExtra.contains(g, ignoreCase = true) }
+                val generoDetectado = when {
+                    varianteExtra.contains("caballero", ignoreCase = true) -> "Caballero"
+                    varianteExtra.contains("dama", ignoreCase = true) -> "Dama"
+                    varianteExtra.contains("niño", ignoreCase = true) ||
+                        varianteExtra.contains("nino", ignoreCase = true) -> "Niño"
+                    varianteExtra.contains("niña", ignoreCase = true) ||
+                        varianteExtra.contains("nina", ignoreCase = true) -> "Niña"
+                    else -> ""
+                }
+                val generoEnVariante = generoDetectado.isNotEmpty()
+                val precioAutoritativo = opcionesCatalogo
+                    .resolverPrecioProductoEspecifico(productoLocal, generoDetectado)
+                    .coerceAtLeast(0.0)
+                totalVenta += precioAutoritativo * cantidad
+                totalCosto += costoUnitarioProducto * cantidad
                 val nombreDisplay = if (
                     productoLocal.genero.isBlank() ||
                     productoLocal.genero.equals("Varios", ignoreCase = true) ||

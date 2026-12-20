@@ -44,11 +44,18 @@ jobs:
           if [ -n "$FIREBASE_API_KEY" ] && [ -n "$FIREBASE_APP_ID" ]; then
             node -e '
               const fs = require("fs");
+              let defaultStoreId = "";
+              try {
+                const baseCfg = fs.readFileSync("web/config.js", "utf8");
+                const m = baseCfg.match(/defaultStoreId\s*:\s*["'\'']([^"'\'']+)["'\'']/);
+                if (m) defaultStoreId = m[1].trim();
+              } catch (_) {}
               const cfg = {
                 apiKey: (process.env.FIREBASE_API_KEY || "").trim(),
                 authDomain: (process.env.FIREBASE_AUTH_DOMAIN || "gen-lang-client-0646800745.firebaseapp.com").trim(),
                 projectId: (process.env.FIREBASE_PROJECT_ID || "gen-lang-client-0646800745").trim(),
-                appId: (process.env.FIREBASE_APP_ID || "").trim()
+                appId: (process.env.FIREBASE_APP_ID || "").trim(),
+                defaultStoreId
               };
               fs.writeFileSync("_site/config.js", "window.FIREBASE_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");
             '
