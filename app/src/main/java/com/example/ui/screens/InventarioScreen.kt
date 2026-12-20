@@ -76,7 +76,7 @@ fun InventarioScreen(
     pedidosPendientes: List<PedidoEntity> = emptyList(),
     todosLosItems: List<PedidoItemEntity> = emptyList(),
     recetas: List<RecetaItemEntity> = emptyList(),
-    nombreTaller: String = "Giulia Modisteria",
+    nombreTaller: String = "Giulia Modistería",
     moneda: String,
     onAgregarMaterial: (String, String, Double, Double, Uri?, Double) -> Unit,
     onAbrirEditar: (MaterialEntity) -> Unit,

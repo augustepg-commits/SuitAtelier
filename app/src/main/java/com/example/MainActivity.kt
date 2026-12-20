@@ -125,6 +125,7 @@ import com.example.data.repository.TallerRepository
 import com.example.ui.PedidosSubVista
 import com.example.ui.TallerDestination
 import com.example.ui.TallerViewModel
+import com.example.ui.components.DialogoAvisoEstadoWhatsApp
 import com.example.ui.components.DialogoDetallePedido
 import com.example.ui.components.DialogoEditarMaterial
 import com.example.ui.components.DialogoEditarPedido
@@ -151,8 +152,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
-
-private const val DEFAULT_FIREBASE_PROJECT_ID = "gen-lang-client-0646800745"
 
 class MainActivity : ComponentActivity() {
     private var openPedidosTrigger by mutableIntStateOf(0)
@@ -231,9 +230,6 @@ private fun AppTallerRoot(openPedidosTrigger: Int = 0) {
                             val app = checkNotNull(this[APPLICATION_KEY])
                             val databaseId = app.getString(R.string.firestore_database_id)
                             val firestore = FirebaseFirestore.getInstance(databaseId)
-                            val projectId = runCatching { app.getString(R.string.project_id) }
-                                .getOrDefault(DEFAULT_FIREBASE_PROJECT_ID)
-                                .ifBlank { DEFAULT_FIREBASE_PROJECT_ID }
                             TallerViewModel(
                                 appContext = app.applicationContext,
                                 repository = TallerRepository(app),
@@ -241,7 +237,7 @@ private fun AppTallerRoot(openPedidosTrigger: Int = 0) {
                                 webStoreRepository = WebStoreRepository(firestore),
                                 currentUserId = uid,
                                 userEmail = email,
-                                defaultWebBaseUrl = "https://$projectId.web.app"
+                                defaultWebBaseUrl = "https://augustepg-commits.github.io/SuitAtelier"
                             )
                         }
                     }
@@ -438,7 +434,7 @@ fun AppTallerCorbatinesYTirantes(
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.img_giulia_banner),
-                        contentDescription = "Logo Giulia Modisteria",
+                        contentDescription = "Logo Giulia Modistería",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
@@ -935,6 +931,7 @@ fun AppTallerCorbatinesYTirantes(
                                     ConfiguracionScreen(
                                         nombreActual = uiState.nombreTaller,
                                         monedaActual = uiState.simboloMoneda,
+                                        telefonoActual = uiState.telefonoTaller,
                                         latitudTaller = uiState.latitudTaller,
                                         longitudTaller = uiState.longitudTaller,
                                         direccionTaller = uiState.direccionTaller,
@@ -1024,6 +1021,15 @@ fun AppTallerCorbatinesYTirantes(
             items = itemsWhatsApp,
             moneda = uiState.simboloMoneda,
             onCerrar = viewModel::cerrarWhatsAppPedido,
+            onFeedback = viewModel::reportarMensajeInfo
+        )
+    }
+
+    val avisoWhatsApp = uiState.avisoWhatsAppPendiente
+    if (avisoWhatsApp != null) {
+        DialogoAvisoEstadoWhatsApp(
+            aviso = avisoWhatsApp,
+            onCerrar = viewModel::cerrarAvisoWhatsApp,
             onFeedback = viewModel::reportarMensajeInfo
         )
     }

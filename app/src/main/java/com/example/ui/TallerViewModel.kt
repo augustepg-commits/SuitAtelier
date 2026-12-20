@@ -26,11 +26,14 @@ import com.example.data.repository.defaultMetodosCobroConfig
 import com.example.data.repository.defaultOpcionesCatalogoConfig
 import com.example.notifications.WebOrderNotificationHelper
 import com.example.notifications.WebOrdersSyncScheduler
+import com.example.util.AvisoEstadoWhatsApp
 import com.example.util.BcvEuroRateService
+import com.example.util.TipoMensajeEstadoPedido
 import com.example.util.WorkshopLocationHelper
 import com.example.util.copiarImagenProducto
 import com.example.util.eliminarArchivoImagenSiExiste
 import com.example.util.formatearNumero
+import com.example.util.generarMensajeCambioEstadoPedido
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -79,6 +82,7 @@ private data class LocalUiControlState(
     val pedidoAEditar: PedidoEntity? = null,
     val pedidoNotasTarget: PedidoEntity? = null,
     val pedidoWhatsAppTarget: PedidoEntity? = null,
+    val avisoWhatsAppPendiente: AvisoEstadoWhatsApp? = null,
     val respaldoPendienteConfirmar: TallerBackupPayload? = null,
     val esRespaldoPendienteDeNube: Boolean = false,
     val ocupadoRespaldo: Boolean = false,
@@ -87,8 +91,9 @@ private data class LocalUiControlState(
 )
 
 data class TallerUiState(
-    val nombreTaller: String = "Giulia Modisteria",
+    val nombreTaller: String = "Giulia Modistería",
     val simboloMoneda: String = "$",
+    val telefonoTaller: String = "",
     val latitudTaller: Double? = null,
     val longitudTaller: Double? = null,
     val direccionTaller: String = "",
@@ -117,6 +122,7 @@ data class TallerUiState(
     val pedidoAEditar: PedidoEntity? = null,
     val pedidoNotasTarget: PedidoEntity? = null,
     val pedidoWhatsAppTarget: PedidoEntity? = null,
+    val avisoWhatsAppPendiente: AvisoEstadoWhatsApp? = null,
     val respaldoPendienteConfirmar: TallerBackupPayload? = null,
     val esRespaldoPendienteDeNube: Boolean = false,
     val ocupadoRespaldo: Boolean = false,
@@ -293,6 +299,7 @@ class TallerViewModel(
         TallerUiState(
             nombreTaller = d1.config.nombreTaller,
             simboloMoneda = d1.config.simboloMoneda,
+            telefonoTaller = d1.config.telefonoTaller,
             latitudTaller = d1.config.latitudTaller,
             longitudTaller = d1.config.longitudTaller,
             direccionTaller = d1.config.direccionTaller,
@@ -321,6 +328,7 @@ class TallerViewModel(
             pedidoAEditar = ctrl.pedidoAEditar,
             pedidoNotasTarget = ctrl.pedidoNotasTarget,
             pedidoWhatsAppTarget = ctrl.pedidoWhatsAppTarget,
+            avisoWhatsAppPendiente = ctrl.avisoWhatsAppPendiente,
             respaldoPendienteConfirmar = ctrl.respaldoPendienteConfirmar,
             esRespaldoPendienteDeNube = ctrl.esRespaldoPendienteDeNube,
             ocupadoRespaldo = ctrl.ocupadoRespaldo,
@@ -333,6 +341,7 @@ class TallerViewModel(
         initialValue = TallerUiState(
             nombreTaller = repository.config.value.nombreTaller,
             simboloMoneda = repository.config.value.simboloMoneda,
+            telefonoTaller = repository.config.value.telefonoTaller,
             latitudTaller = repository.config.value.latitudTaller,
             longitudTaller = repository.config.value.longitudTaller,
             direccionTaller = repository.config.value.direccionTaller,
@@ -758,6 +767,16 @@ class TallerViewModel(
             } else {
                 repository.actualizarEtapaProduccion(pedido.id, etapa.key, etapa.esListo)
                 emitirMensaje("Pedido #${pedido.numeroPedido}: ${etapa.label}.")
+                val tipoAviso = when (etapa) {
+                    com.example.util.EtapaProduccion.EN_ESPERA -> TipoMensajeEstadoPedido.EN_ESPERA
+                    com.example.util.EtapaProduccion.EN_CORTE -> TipoMensajeEstadoPedido.EN_CORTE
+                    com.example.util.EtapaProduccion.EN_CONFECCION -> TipoMensajeEstadoPedido.EN_CONFECCION
+                    com.example.util.EtapaProduccion.LISTO -> TipoMensajeEstadoPedido.LISTO
+                }
+                emitirAvisoWhatsApp(
+                    pedido = pedido.copy(etapaProduccion = etapa.key, pedidoListo = etapa.esListo),
+                    tipo = tipoAviso
+                )
             }
         }
     }
@@ -800,6 +819,25 @@ class TallerViewModel(
                         "Estado actualizado para Pedido #${pedido.numeroPedido}."
                     }
                 )
+                val tipoAviso = when {
+                    pasoAVentas -> TipoMensajeEstadoPedido.CONCRETADO
+                    pagado && !pedido.pagoRecibido -> TipoMensajeEstadoPedido.PAGO_RECIBIDO
+                    listo && !pedido.pedidoListo -> TipoMensajeEstadoPedido.LISTO
+                    !pagado && pedido.pagoRecibido -> TipoMensajeEstadoPedido.PAGO_PENDIENTE
+                    !listo && pedido.pedidoListo -> TipoMensajeEstadoPedido.EN_ESPERA
+                    else -> null
+                }
+                if (tipoAviso != null) {
+                    emitirAvisoWhatsApp(
+                        pedido = pedido.copy(
+                            pedidoListo = listo,
+                            pagoRecibido = pagado,
+                            concretado = pasoAVentas,
+                            montoAbonado = if (pagado) pedido.totalVenta else pedido.montoAbonado
+                        ),
+                        tipo = tipoAviso
+                    )
+                }
             }.onFailure { err ->
                 emitirMensaje(err.message ?: "No se pudo completar el pedido.", esError = true)
             }
@@ -810,13 +848,51 @@ class TallerViewModel(
         viewModelScope.launch {
             repository.marcarPagoNoRecibido(pedido.id)
             emitirMensaje("Pago marcado como no recibido en Pedido #${pedido.numeroPedido}.")
+            emitirAvisoWhatsApp(
+                pedido = pedido.copy(pagoRecibido = false, montoAbonado = 0.0),
+                tipo = TipoMensajeEstadoPedido.PAGO_PENDIENTE
+            )
         }
     }
 
     fun actualizarAbonoPedido(pedido: PedidoEntity, montoAbonado: Double) {
         viewModelScope.launch {
-            repository.actualizarAbono(pedido.id, montoAbonado)
+            val montoLimpio = montoAbonado.coerceAtLeast(0.0)
+            repository.actualizarAbono(pedido.id, montoLimpio)
+            if (montoLimpio > 0.0) {
+                emitirMensaje("Abono registrado en Pedido #${pedido.numeroPedido}.")
+                emitirAvisoWhatsApp(
+                    pedido = pedido.copy(montoAbonado = montoLimpio, pagoRecibido = false),
+                    tipo = TipoMensajeEstadoPedido.ABONO_RECIBIDO
+                )
+            }
         }
+    }
+
+    private suspend fun emitirAvisoWhatsApp(pedido: PedidoEntity, tipo: TipoMensajeEstadoPedido) {
+        val items = runCatching { repository.obtenerItemsDePedidoAhora(pedido.id) }.getOrDefault(emptyList())
+        val cfg = repository.config.value
+        val mensaje = generarMensajeCambioEstadoPedido(
+            nombreTaller = cfg.nombreTaller,
+            pedido = pedido,
+            items = items,
+            moneda = cfg.simboloMoneda,
+            tipo = tipo
+        )
+        controlState.update {
+            it.copy(
+                avisoWhatsAppPendiente = AvisoEstadoWhatsApp(
+                    pedido = pedido,
+                    items = items,
+                    tipo = tipo,
+                    mensaje = mensaje
+                )
+            )
+        }
+    }
+
+    fun cerrarAvisoWhatsApp() {
+        controlState.update { it.copy(avisoWhatsAppPendiente = null) }
     }
 
     fun abrirNotasPedido(pedido: PedidoEntity) {
@@ -932,8 +1008,12 @@ class TallerViewModel(
         }
     }
 
-    fun guardarConfiguracion(nuevoNombre: String, nuevaMoneda: String) {
-        repository.guardarConfiguracion(nuevoNombre, nuevaMoneda)
+    fun guardarConfiguracion(
+        nuevoNombre: String,
+        nuevaMoneda: String,
+        nuevoTelefono: String = repository.config.value.telefonoTaller
+    ) {
+        repository.guardarConfiguracion(nuevoNombre, nuevaMoneda, nuevoTelefono)
         emitirMensaje("Configuración guardada.")
     }
 

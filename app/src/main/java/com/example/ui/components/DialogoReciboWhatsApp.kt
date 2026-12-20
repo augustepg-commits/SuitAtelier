@@ -11,10 +11,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Phone
@@ -46,9 +49,12 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
+import com.example.util.AvisoEstadoWhatsApp
+import com.example.util.TipoMensajeEstadoPedido
 import com.example.util.abrirReciboEnWhatsApp
 import com.example.util.compartirReciboTexto
 import com.example.util.copiarReciboAlPortapapeles
+import com.example.util.generarMensajeCambioEstadoPedido
 import com.example.util.generarTextoReciboWhatsApp
 import com.example.util.generarYCompartirReciboPdf
 import com.example.util.normalizarTelefonoWhatsApp
@@ -69,17 +75,29 @@ fun DialogoReciboWhatsApp(
         )
     }
     var copiadoReciente by remember(pedido.id) { mutableStateOf(false) }
+    var tipoMensajeSeleccionado by remember(pedido.id) { mutableStateOf<TipoMensajeEstadoPedido?>(null) }
 
     val pedidoParaRecibo = remember(pedido, telefonoInput) {
         pedido.copy(clienteTelefono = telefonoInput.trim().ifEmpty { pedido.clienteTelefono })
     }
-    val textoRecibo = remember(nombreTaller, pedidoParaRecibo, items, moneda) {
-        generarTextoReciboWhatsApp(
-            nombreTaller = nombreTaller,
-            pedido = pedidoParaRecibo,
-            items = items,
-            moneda = moneda
-        )
+    val textoRecibo = remember(nombreTaller, pedidoParaRecibo, items, moneda, tipoMensajeSeleccionado) {
+        val tipo = tipoMensajeSeleccionado
+        if (tipo == null) {
+            generarTextoReciboWhatsApp(
+                nombreTaller = nombreTaller,
+                pedido = pedidoParaRecibo,
+                items = items,
+                moneda = moneda
+            )
+        } else {
+            generarMensajeCambioEstadoPedido(
+                nombreTaller = nombreTaller,
+                pedido = pedidoParaRecibo,
+                items = items,
+                moneda = moneda,
+                tipo = tipo
+            )
+        }
     }
     val telefonoValido = normalizarTelefonoWhatsApp(telefonoInput).isNotEmpty()
 
@@ -143,7 +161,43 @@ fun DialogoReciboWhatsApp(
                 )
 
                 Text(
-                    text = "Vista previa del recibo",
+                    text = "Tipo de mensaje",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    item {
+                        FilterChip(
+                            selected = tipoMensajeSeleccionado == null,
+                            onClick = { tipoMensajeSeleccionado = null },
+                            label = { Text("Recibo") },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("whatsapp_tpl_recibo")
+                        )
+                    }
+                    items(TipoMensajeEstadoPedido.entries) { tipo ->
+                        FilterChip(
+                            selected = tipoMensajeSeleccionado == tipo,
+                            onClick = { tipoMensajeSeleccionado = tipo },
+                            label = { Text(tipo.etiquetaCorta) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("whatsapp_tpl_${tipo.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (tipoMensajeSeleccionado == null) {
+                        "Vista previa del recibo"
+                    } else {
+                        "Vista previa del mensaje"
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -266,3 +320,163 @@ fun DialogoReciboWhatsApp(
         }
     )
 }
+
+@Composable
+fun DialogoAvisoEstadoWhatsApp(
+    aviso: AvisoEstadoWhatsApp,
+    onCerrar: () -> Unit,
+    onFeedback: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val pedido = aviso.pedido
+    var telefonoInput by remember(pedido.id, aviso.tipo) {
+        mutableStateOf(
+            if (pedido.clienteTelefono == "Sin teléfono") "" else pedido.clienteTelefono
+        )
+    }
+    var copiadoReciente by remember(pedido.id, aviso.tipo) { mutableStateOf(false) }
+    val telefonoValido = normalizarTelefonoWhatsApp(telefonoInput).isNotEmpty()
+
+    AlertDialog(
+        onDismissRequest = onCerrar,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primary,
+                    shape = CircleShape,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_whatsapp),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = aviso.tipo.tituloDialogo,
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "Pedido #${pedido.numeroPedido} • ${pedido.clienteNombre}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "¿Quieres avisar al cliente por WhatsApp sobre este cambio?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = telefonoInput,
+                    onValueChange = { telefonoInput = it },
+                    label = { Text("Teléfono de WhatsApp") },
+                    placeholder = { Text("Ej. +58 414 1234567") },
+                    leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+                    supportingText = {
+                        Text(
+                            text = if (telefonoValido) {
+                                "Se abrirá el chat directo listo para enviar."
+                            } else {
+                                "Agrega el código de país (ej. +58) o elige el contacto en WhatsApp."
+                            }
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("status_whatsapp_phone_input")
+                )
+
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = aviso.mensaje,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .padding(12.dp)
+                            .testTag("status_whatsapp_message_preview")
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        copiarReciboAlPortapapeles(context, aviso.mensaje)
+                        copiadoReciente = true
+                        onFeedback("Mensaje del Pedido #${pedido.numeroPedido} copiado.")
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("status_whatsapp_copy_button")
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (copiadoReciente) "Copiado" else "Copiar mensaje")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val ok = abrirReciboEnWhatsApp(
+                        context = context,
+                        telefono = telefonoInput,
+                        textoRecibo = aviso.mensaje
+                    )
+                    if (ok) {
+                        onFeedback("Abriendo WhatsApp para el Pedido #${pedido.numeroPedido}.")
+                        onCerrar()
+                    } else {
+                        copiarReciboAlPortapapeles(context, aviso.mensaje)
+                        onFeedback("No se encontró WhatsApp instalado; el mensaje se copió al portapapeles.")
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("status_whatsapp_send_button")
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_whatsapp),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Enviar por WhatsApp", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onCerrar,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("status_whatsapp_skip_button")
+            ) {
+                Text("Ahora no")
+            }
+        }
+    )
+}
+

@@ -340,7 +340,8 @@ interface TallerDao {
         envioCedula: String = "",
         envioTelefono: String = "",
         envioOficina: String = "",
-        opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig()
+        opcionesCatalogo: OpcionesCatalogoConfig = defaultOpcionesCatalogoConfig(),
+        simboloMoneda: String = "$"
     ): Result<PedidoEntity> {
         if (itemsWeb.isEmpty()) {
             return Result.failure(IllegalArgumentException("El pedido web no contiene productos."))
@@ -477,6 +478,7 @@ interface TallerDao {
             else -> 0.0
         }
 
+        val moneda = simboloMoneda.trim().ifEmpty { "$" }
         val notasPartes = mutableListOf("Pedido web")
         when (entregaLimpia) {
             "delivery" -> {
@@ -485,7 +487,7 @@ interface TallerDao {
                         add("${formatearNumero(deliveryDistanciaKm)} km")
                     }
                     if (costoDeliveryFinal > 0.0) {
-                        add("$${formatearNumero(costoDeliveryFinal)}")
+                        add("$moneda${formatearNumero(costoDeliveryFinal)}")
                     }
                 }.joinToString(" • ")
                 notasPartes.add(
@@ -525,7 +527,7 @@ interface TallerDao {
             "pago_completo" -> notasPartes.add("⏳ Pago completo reportado — por confirmar")
             "abono" -> {
                 if (montoAbonadoFinal > 0.0) {
-                    notasPartes.add("Abono web: $${formatearNumero(montoAbonadoFinal)} — por confirmar")
+                    notasPartes.add("Abono web: $moneda${formatearNumero(montoAbonadoFinal)} — por confirmar")
                 } else {
                     notasPartes.add("Abono web — por confirmar")
                 }

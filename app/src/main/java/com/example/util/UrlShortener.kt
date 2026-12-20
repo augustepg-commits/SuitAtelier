@@ -82,7 +82,7 @@ object UrlShortener {
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 setRequestProperty("Accept", "text/plain")
-                setRequestProperty("User-Agent", "SuiteAtelier-Android/1.0")
+                setRequestProperty("User-Agent", "GiuliaModisteria-Android/1.0")
             }
             try {
                 val code = conn.responseCode

@@ -43,8 +43,15 @@ data class ResumenReporteEstadistica(
     val totalCostos: Double,
     val gananciaNeta: Double,
     val productos: List<ProductoReporteItem>,
-    val usaCostoEnRueda: Boolean
+    val usaCostoEnRueda: Boolean,
+    val totalDelivery: Double = 0.0,
+    val totalVentasSinDelivery: Double = totalVentas,
+    val gananciaConfeccion: Double = gananciaNeta
 )
+
+fun esItemDelivery(item: PedidoItemEntity): Boolean {
+    return item.productoId == 0 && item.nombreProducto.trim().equals("Delivery", ignoreCase = true)
+}
 
 fun calcularRangoPeriodo(
     tipo: TipoReporteEstadistica,
@@ -147,8 +154,11 @@ fun construirResumenReporte(
 
     val idsPedidos = pedidosEnPeriodo.map { it.id }.toSet()
     val itemsEnPeriodo = todosLosItems.filter { it.pedidoId in idsPedidos }
+    val itemsDelivery = itemsEnPeriodo.filter(::esItemDelivery)
+    val itemsConfeccion = itemsEnPeriodo.filterNot(::esItemDelivery)
+    val totalDelivery = itemsDelivery.sumOf { it.precioUnitario * it.cantidad }
 
-    val agrupados = itemsEnPeriodo
+    val agrupados = itemsConfeccion
         .groupBy { it.nombreProducto }
         .map { (nombre, items) ->
             val unidades = items.sumOf { it.cantidad }
@@ -195,16 +205,25 @@ fun construirResumenReporte(
         )
     }
 
+    val totalVentasPeriodo = pedidosEnPeriodo.sumOf { it.totalVenta }
+    val totalCostosPeriodo = pedidosEnPeriodo.sumOf { it.totalCostoMateriales }
+    val gananciaNetaPeriodo = pedidosEnPeriodo.sumOf { it.gananciaNeta }
+    val totalVentasSinDelivery = (totalVentasPeriodo - totalDelivery).coerceAtLeast(0.0)
+    val gananciaConfeccion = totalVentasSinDelivery - totalCostosPeriodo
+
     return ResumenReporteEstadistica(
         tipo = tipo,
         rango = rango,
         pedidos = pedidosEnPeriodo,
         cantidadPedidos = pedidosEnPeriodo.size,
-        totalUnidades = itemsEnPeriodo.sumOf { it.cantidad },
-        totalVentas = pedidosEnPeriodo.sumOf { it.totalVenta },
-        totalCostos = pedidosEnPeriodo.sumOf { it.totalCostoMateriales },
-        gananciaNeta = pedidosEnPeriodo.sumOf { it.gananciaNeta },
+        totalUnidades = itemsConfeccion.sumOf { it.cantidad },
+        totalVentas = totalVentasPeriodo,
+        totalCostos = totalCostosPeriodo,
+        gananciaNeta = gananciaNetaPeriodo,
         productos = productos,
-        usaCostoEnRueda = usaCostoEnRueda
+        usaCostoEnRueda = usaCostoEnRueda,
+        totalDelivery = totalDelivery,
+        totalVentasSinDelivery = totalVentasSinDelivery,
+        gananciaConfeccion = gananciaConfeccion
     )
 }

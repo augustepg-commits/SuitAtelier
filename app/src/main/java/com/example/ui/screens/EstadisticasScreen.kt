@@ -98,7 +98,7 @@ fun EstadisticasScreen(
     ventasConcretadas: List<PedidoEntity>,
     todosLosItems: List<PedidoItemEntity>,
     moneda: String,
-    nombreTaller: String = "Giulia Modisteria",
+    nombreTaller: String = "Giulia Modistería",
     gastos: List<GastoEntity> = emptyList(),
     onAgregarGasto: (String, String, Double) -> Unit = { _, _, _ -> },
     onEliminarGasto: (GastoEntity) -> Unit = {},
@@ -414,6 +414,31 @@ fun EstadisticasScreen(
                 )
             }
 
+            if (resumenActual.totalDelivery > 0.0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    EstadisticaMiniTile(
+                        titulo = "Confección (sin delivery)",
+                        valor = "$moneda${formatearNumero(resumenActual.totalVentasSinDelivery)}",
+                        valorColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    EstadisticaMiniTile(
+                        titulo = "Delivery cobrado",
+                        valor = "$moneda${formatearNumero(resumenActual.totalDelivery)}",
+                        valorColor = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Text(
+                    text = "Ganancia solo de confección (sin delivery ni gastos op.): $moneda${formatearNumero(resumenActual.gananciaConfeccion)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Text(
@@ -425,7 +450,7 @@ fun EstadisticasScreen(
             RuletaCostosChart(
                 productos = resumenActual.productos,
                 totalCostos = resumenActual.totalCostos,
-                totalVentas = resumenActual.totalVentas,
+                totalVentas = resumenActual.totalVentasSinDelivery,
                 usaCostoEnRueda = resumenActual.usaCostoEnRueda,
                 moneda = moneda,
                 productoSeleccionado = productoSeleccionado,
@@ -796,7 +821,9 @@ fun EstadisticasScreen(
     }
 
     val idsVentasConcretadas = ventasConcretadas.map { it.id }.toSet()
-    val itemsVendidos = todosLosItems.filter { it.pedidoId in idsVentasConcretadas }
+    val itemsVendidos = todosLosItems.filter {
+        it.pedidoId in idsVentasConcretadas && !com.example.util.esItemDelivery(it)
+    }
 
     val rankingProductos = itemsVendidos
         .groupBy { it.nombreProducto }

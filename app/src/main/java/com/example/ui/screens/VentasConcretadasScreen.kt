@@ -61,7 +61,7 @@ import com.example.util.formatearNumero
 fun VentasConcretadasScreen(
     ventasConcretadas: List<PedidoEntity>,
     moneda: String,
-    nombreTaller: String = "Giulia Modisteria",
+    nombreTaller: String = "Giulia Modistería",
     gastos: List<GastoEntity> = emptyList(),
     onVerDetalle: (PedidoEntity) -> Unit,
     onEditarVenta: (PedidoEntity) -> Unit,

@@ -206,7 +206,7 @@ fun generarTextoListaCompras(
     nombreTaller: String,
     items: List<ItemListaCompras>
 ): String {
-    val taller = nombreTaller.trim().ifEmpty { "Giulia Modisteria" }
+    val taller = nombreTaller.trim().ifEmpty { "Giulia Modistería" }
     val sb = StringBuilder()
     sb.appendLine("🛒 *LISTA DE COMPRAS — $taller*")
     sb.appendLine("Fecha: ${formatearFecha(System.currentTimeMillis())}")

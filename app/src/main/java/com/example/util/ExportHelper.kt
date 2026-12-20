@@ -111,7 +111,7 @@ fun generarYCompartirReciboPdf(
     items: List<PedidoItemEntity>,
     moneda: String
 ): Result<Uri> = runCatching {
-    val taller = nombreTaller.trim().ifEmpty { "Giulia Modisteria" }
+    val taller = nombreTaller.trim().ifEmpty { "Giulia Modistería" }
     val dir = File(context.cacheDir, "exports").apply { mkdirs() }
     val file = File(dir, "recibo_pedido_${pedido.numeroPedido}.pdf")
 

@@ -103,4 +103,29 @@ class EstadisticasReportCalculatorTest {
         assertEquals(75.0, resumen.productos[0].porcentajeRueda, 0.01)
         assertEquals(25.0, resumen.productos[1].porcentajeRueda, 0.01)
     }
+
+    @Test
+    fun separaDeliveryDeProductosYGananciaConfeccion() {
+        val ref = millis(2026, Calendar.DECEMBER, 13, 10)
+        val pedidos = listOf(
+            PedidoEntity(
+                id = 1, numeroPedido = 1, clienteNombre = "María", clienteTelefono = "1",
+                concretado = true, totalVenta = 55.0, totalCostoMateriales = 20.0,
+                gananciaNeta = 35.0, fechaCreacionMillis = ref, fechaConcretadoMillis = ref
+            )
+        )
+        val items = listOf(
+            PedidoItemEntity(1, pedidoId = 1, productoId = 10, nombreProducto = "Corbatín Gala", cantidad = 2, precioUnitario = 25.0, costoMaterialUnitario = 10.0),
+            PedidoItemEntity(2, pedidoId = 1, productoId = 0, nombreProducto = "Delivery", cantidad = 1, precioUnitario = 5.0, costoMaterialUnitario = 0.0)
+        )
+
+        val resumen = construirResumenReporte(TipoReporteEstadistica.SEMANAL, 0, pedidos, items, ref)
+        assertEquals(2, resumen.totalUnidades)
+        assertEquals(1, resumen.productos.size)
+        assertEquals("Corbatín Gala", resumen.productos.first().nombreProducto)
+        assertEquals(5.0, resumen.totalDelivery, 0.01)
+        assertEquals(50.0, resumen.totalVentasSinDelivery, 0.01)
+        assertEquals(30.0, resumen.gananciaConfeccion, 0.01)
+        assertEquals(55.0, resumen.totalVentas, 0.01)
+    }
 }

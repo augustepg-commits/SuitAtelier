@@ -38,7 +38,8 @@ data class TallerConfig(
     val simboloMoneda: String,
     val latitudTaller: Double? = null,
     val longitudTaller: Double? = null,
-    val direccionTaller: String = ""
+    val direccionTaller: String = "",
+    val telefonoTaller: String = ""
 ) {
     val tieneUbicacionTaller: Boolean
         get() = WorkshopLocationHelper.coordenadasValidas(latitudTaller, longitudTaller)
@@ -70,12 +71,14 @@ class TallerRepository(context: Context) {
         val lng = prefs.getString(KEY_TALLER_LNG, null)?.toDoubleOrNull()
         val coordsValidas = WorkshopLocationHelper.coordenadasValidas(lat, lng)
         val direccion = prefs.getString(KEY_TALLER_ADDRESS, "").orEmpty().trim().take(240)
+        val telefono = prefs.getString(KEY_TALLER_PHONE, "").orEmpty().trim().take(40)
         return TallerConfig(
             nombreTaller = nombreNormalizado,
             simboloMoneda = moneda,
             latitudTaller = if (coordsValidas) lat else null,
             longitudTaller = if (coordsValidas) lng else null,
-            direccionTaller = direccion
+            direccionTaller = direccion,
+            telefonoTaller = telefono
         )
     }
 
@@ -271,7 +274,8 @@ class TallerRepository(context: Context) {
             envioCedula = envioCedula,
             envioTelefono = envioTelefono,
             envioOficina = envioOficina,
-            opcionesCatalogo = _opcionesCatalogo.value
+            opcionesCatalogo = _opcionesCatalogo.value,
+            simboloMoneda = _config.value.simboloMoneda
         )
     }
 
@@ -367,16 +371,23 @@ class TallerRepository(context: Context) {
         dao.eliminarGastoPorId(gastoId)
     }
 
-    fun guardarConfiguracion(nuevoNombre: String, nuevaMoneda: String) {
+    fun guardarConfiguracion(
+        nuevoNombre: String,
+        nuevaMoneda: String,
+        nuevoTelefono: String = _config.value.telefonoTaller
+    ) {
         val limpioNombre = nuevoNombre.trim().ifEmpty { DEFAULT_TALLER_NAME }
         val limpioMoneda = nuevaMoneda.trim().ifEmpty { DEFAULT_CURRENCY }
+        val limpioTelefono = nuevoTelefono.trim().take(40)
         prefs.edit()
             .putString("nombre_taller", limpioNombre)
             .putString("simbolo_moneda", limpioMoneda)
+            .putString(KEY_TALLER_PHONE, limpioTelefono)
             .apply()
         _config.value = _config.value.copy(
             nombreTaller = limpioNombre,
-            simboloMoneda = limpioMoneda
+            simboloMoneda = limpioMoneda,
+            telefonoTaller = limpioTelefono
         )
     }
 
@@ -599,7 +610,8 @@ class TallerRepository(context: Context) {
             )
             guardarConfiguracion(
                 normalizarNombreTaller(payload.config.nombreTaller),
-                payload.config.simboloMoneda
+                payload.config.simboloMoneda,
+                payload.config.telefonoTaller.ifBlank { _config.value.telefonoTaller }
             )
             if (payload.config.tieneUbicacionTaller || payload.config.direccionTaller.isNotBlank()) {
                 guardarUbicacionTaller(
@@ -716,10 +728,11 @@ class TallerRepository(context: Context) {
     }
 
     companion object {
-        private const val DEFAULT_TALLER_NAME = "Giulia Modisteria"
+        private const val DEFAULT_TALLER_NAME = "Giulia Modistería"
         private const val LEGACY_TALLER_NAME = "Taller de Corbatines y Tirantes"
         private const val LEGACY_SUITE_NAME = "SuiteAtelier"
         private const val LEGACY_SUITE_SPACE_NAME = "Suite Atelier"
+        private const val LEGACY_UNACCENTED_NAME = "Giulia Modisteria"
         private const val DEFAULT_CURRENCY = "$"
 
         internal fun normalizarNombreTaller(nombre: String?): String {
@@ -728,7 +741,8 @@ class TallerRepository(context: Context) {
                 limpio.isEmpty() ||
                 limpio.equals(LEGACY_TALLER_NAME, ignoreCase = true) ||
                 limpio.equals(LEGACY_SUITE_NAME, ignoreCase = true) ||
-                limpio.equals(LEGACY_SUITE_SPACE_NAME, ignoreCase = true)
+                limpio.equals(LEGACY_SUITE_SPACE_NAME, ignoreCase = true) ||
+                limpio.equals(LEGACY_UNACCENTED_NAME, ignoreCase = true)
             ) {
                 DEFAULT_TALLER_NAME
             } else {
@@ -749,6 +763,7 @@ class TallerRepository(context: Context) {
         private const val KEY_TALLER_LAT = "workshop_origin_lat"
         private const val KEY_TALLER_LNG = "workshop_origin_lng"
         private const val KEY_TALLER_ADDRESS = "workshop_origin_address"
+        private const val KEY_TALLER_PHONE = "workshop_phone_whatsapp"
         private const val MAX_IMPORTED_WEB_IDS = 500
     }
 }

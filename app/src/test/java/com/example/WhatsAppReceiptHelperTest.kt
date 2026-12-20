@@ -2,6 +2,8 @@ package com.example
 
 import com.example.data.local.PedidoEntity
 import com.example.data.local.PedidoItemEntity
+import com.example.util.TipoMensajeEstadoPedido
+import com.example.util.generarMensajeCambioEstadoPedido
 import com.example.util.generarTextoReciboWhatsApp
 import com.example.util.normalizarTelefonoWhatsApp
 import org.junit.Assert.assertEquals
@@ -54,7 +56,7 @@ class WhatsAppReceiptHelperTest {
             gananciaNeta = 33.0
         )
 
-        val texto = generarTextoReciboWhatsApp("SuiteAtelier", pedido, itemsEjemplo, "$")
+        val texto = generarTextoReciboWhatsApp("Giulia Modistería", pedido, itemsEjemplo, "$")
         assertTrue(texto.contains("#7"))
         assertTrue(texto.contains("En preparación"))
         assertTrue(texto.contains("Carlos Ruiz"))
@@ -81,16 +83,65 @@ class WhatsAppReceiptHelperTest {
             totalCostoMateriales = 17.0,
             gananciaNeta = 33.0
         )
-        val textoPagado = generarTextoReciboWhatsApp("SuiteAtelier", pagado, itemsEjemplo, "$")
+        val textoPagado = generarTextoReciboWhatsApp("Giulia Modistería", pagado, itemsEjemplo, "$")
         assertTrue(textoPagado.contains("Pagado completo"))
         assertTrue(textoPagado.contains("Monto cancelado:* $50.00"))
         assertTrue(textoPagado.contains("Por pagar:* $0.00"))
         assertTrue(textoPagado.contains("Gracias por tu compra"))
 
         val sinAbono = pagado.copy(pagoRecibido = false, montoAbonado = 0.0, pedidoListo = false)
-        val textoSinAbono = generarTextoReciboWhatsApp("SuiteAtelier", sinAbono, itemsEjemplo, "$")
+        val textoSinAbono = generarTextoReciboWhatsApp("Giulia Modistería", sinAbono, itemsEjemplo, "$")
         assertTrue(textoSinAbono.contains("Pendiente por pagar"))
         assertTrue(textoSinAbono.contains("Monto abonado:* $0.00"))
         assertTrue(textoSinAbono.contains("Por pagar:* $50.00"))
+    }
+
+    @Test
+    fun mensajesCambioEstadoCubrenTodosLosEstados() {
+        val base = PedidoEntity(
+            id = 12,
+            numeroPedido = 15,
+            clienteNombre = "Valeria Torres",
+            clienteTelefono = "+58 414 0001122",
+            metodoEntrega = "delivery",
+            direccionEntrega = "Urb. El Bosque, Calle 3",
+            pedidoListo = false,
+            pagoRecibido = false,
+            montoAbonado = 20.0,
+            totalVenta = 50.0,
+            totalCostoMateriales = 17.0,
+            gananciaNeta = 33.0
+        )
+
+        val enEspera = generarMensajeCambioEstadoPedido("", base, itemsEjemplo, "$", TipoMensajeEstadoPedido.EN_ESPERA)
+        assertTrue(enEspera.contains("Giulia Modistería"))
+        assertTrue(enEspera.contains("en espera"))
+
+        val enCorte = generarMensajeCambioEstadoPedido("Giulia Modistería", base, itemsEjemplo, "$", TipoMensajeEstadoPedido.EN_CORTE)
+        assertTrue(enCorte.contains("cortando"))
+
+        val enConfeccion = generarMensajeCambioEstadoPedido("Giulia Modistería", base, itemsEjemplo, "$", TipoMensajeEstadoPedido.EN_CONFECCION)
+        assertTrue(enConfeccion.contains("en confección"))
+
+        val listo = generarMensajeCambioEstadoPedido("Giulia Modistería", base.copy(pedidoListo = true), itemsEjemplo, "$", TipoMensajeEstadoPedido.LISTO)
+        assertTrue(listo.contains("LISTO"))
+        assertTrue(listo.contains("Urb. El Bosque"))
+        assertTrue(listo.contains("$30.00"))
+
+        val abono = generarMensajeCambioEstadoPedido("Giulia Modistería", base, itemsEjemplo, "$", TipoMensajeEstadoPedido.ABONO_RECIBIDO)
+        assertTrue(abono.contains("abono"))
+        assertTrue(abono.contains("$20.00"))
+        assertTrue(abono.contains("$30.00"))
+
+        val pago = generarMensajeCambioEstadoPedido("Giulia Modistería", base.copy(pagoRecibido = true), itemsEjemplo, "$", TipoMensajeEstadoPedido.PAGO_RECIBIDO)
+        assertTrue(pago.contains("pago completo"))
+        assertTrue(pago.contains("$50.00"))
+
+        val pendiente = generarMensajeCambioEstadoPedido("Giulia Modistería", base, itemsEjemplo, "$", TipoMensajeEstadoPedido.PAGO_PENDIENTE)
+        assertTrue(pendiente.contains("no registramos tu pago"))
+
+        val concretado = generarMensajeCambioEstadoPedido("Giulia Modistería", base.copy(pagoRecibido = true, pedidoListo = true, concretado = true), itemsEjemplo, "$", TipoMensajeEstadoPedido.CONCRETADO)
+        assertTrue(concretado.contains("completado con éxito"))
+        assertTrue(concretado.contains("Giulia Modistería"))
     }
 }

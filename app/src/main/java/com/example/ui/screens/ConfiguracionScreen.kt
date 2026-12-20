@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachMoney
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Button
@@ -64,6 +65,7 @@ import com.example.util.WorkshopLocationHelper
 fun ConfiguracionScreen(
     nombreActual: String,
     monedaActual: String,
+    telefonoActual: String = "",
     latitudTaller: Double? = null,
     longitudTaller: Double? = null,
     direccionTaller: String = "",
@@ -71,7 +73,7 @@ fun ConfiguracionScreen(
     obteniendoUbicacionTaller: Boolean = false,
     metodosCobro: MetodosCobroConfig = defaultMetodosCobroConfig(),
     consultandoTasaBcv: Boolean = false,
-    onGuardarConfig: (String, String) -> Unit,
+    onGuardarConfig: (String, String, String) -> Unit,
     onSolicitarGpsTaller: () -> Unit = {},
     onGuardarUbicacionTaller: (String, String) -> Unit = { _, _ -> },
     onConsultarTasaEuroBcv: () -> Unit = {},
@@ -87,6 +89,7 @@ fun ConfiguracionScreen(
 
     var nombreInput by remember(nombreActual) { mutableStateOf(nombreActual) }
     var monedaInput by remember(monedaActual) { mutableStateOf(monedaActual) }
+    var telefonoInput by remember(telefonoActual) { mutableStateOf(telefonoActual) }
     var direccionTallerInput by remember(direccionTaller) { mutableStateOf(direccionTaller) }
     var coordsInput by remember(latitudTaller, longitudTaller) {
         mutableStateOf(WorkshopLocationHelper.formatearCoordenadas(latitudTaller, longitudTaller))
@@ -105,7 +108,7 @@ fun ConfiguracionScreen(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_giulia_banner),
-                contentDescription = "Logo Giulia Modisteria",
+                contentDescription = "Logo Giulia Modistería",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -132,7 +135,7 @@ fun ConfiguracionScreen(
                     .padding(16.dp)
             ) {
                 Text(
-                    text = nombreInput.trim().ifEmpty { "Giulia Modisteria" },
+                    text = nombreInput.trim().ifEmpty { "Giulia Modistería" },
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color.White
                 )
@@ -173,7 +176,7 @@ fun ConfiguracionScreen(
             OutlinedTextField(
                 value = monedaInput,
                 onValueChange = { monedaInput = it },
-                label = { Text("Símbolo de moneda (ej. $, Bs)") },
+                label = { Text("Símbolo de moneda (ej. $, €)") },
                 leadingIcon = { Icon(Icons.Rounded.AttachMoney, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
@@ -181,8 +184,23 @@ fun ConfiguracionScreen(
                     .testTag("config_currency_input")
             )
 
+            OutlinedTextField(
+                value = telefonoInput,
+                onValueChange = { telefonoInput = it },
+                label = { Text("WhatsApp del taller (para la web)") },
+                placeholder = { Text("Ej. +58 414 1234567") },
+                supportingText = {
+                    Text("Los clientes podrán enviarte el resumen de su pedido directo a este WhatsApp desde el catálogo web.")
+                },
+                leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("config_workshop_phone_input")
+            )
+
             Button(
-                onClick = { onGuardarConfig(nombreInput, monedaInput) },
+                onClick = { onGuardarConfig(nombreInput, monedaInput, telefonoInput) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 50.dp)

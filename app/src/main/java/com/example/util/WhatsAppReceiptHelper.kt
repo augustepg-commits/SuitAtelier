@@ -15,13 +15,163 @@ fun normalizarTelefonoWhatsApp(telefono: String): String {
     return if (soloDigitos.length >= 7) soloDigitos else ""
 }
 
+enum class TipoMensajeEstadoPedido(
+    val etiquetaCorta: String,
+    val tituloDialogo: String
+) {
+    EN_ESPERA("En espera", "Avisar: en espera"),
+    EN_CORTE("En corte", "Avisar: en corte"),
+    EN_CONFECCION("Confección", "Avisar: en confección"),
+    LISTO("Listo", "Avisar: pedido listo"),
+    ABONO_RECIBIDO("Abono", "Confirmar abono recibido"),
+    PAGO_RECIBIDO("Pago", "Confirmar pago recibido"),
+    PAGO_PENDIENTE("Pago pend.", "Avisar pago pendiente"),
+    CONCRETADO("Entregado", "Agradecer compra")
+}
+
+data class AvisoEstadoWhatsApp(
+    val pedido: PedidoEntity,
+    val items: List<PedidoItemEntity>,
+    val tipo: TipoMensajeEstadoPedido,
+    val mensaje: String
+)
+
+private fun resumenItemsCorto(items: List<PedidoItemEntity>, moneda: String): String {
+    if (items.isEmpty()) return ""
+    val sb = StringBuilder()
+    for (item in items) {
+        val subtotal = item.precioUnitario * item.cantidad
+        sb.appendLine("• ${item.cantidad}x ${item.nombreProducto} — $moneda${formatearNumero(subtotal)}")
+    }
+    return sb.toString().trimEnd()
+}
+
+private fun textoEntregaSugerida(pedido: PedidoEntity): String {
+    return when (pedido.metodoEntrega.trim().lowercase()) {
+        "delivery" -> if (pedido.direccionEntrega.isNotBlank()) {
+            "Podemos coordinar el *Delivery* hacia: ${pedido.direccionEntrega}."
+        } else {
+            "Podemos coordinar tu *Delivery*."
+        }
+        "envio_nacional" -> "Pronto te compartiremos los datos para coordinar tu *envío nacional*."
+        else -> "Ya puedes pasar a retirarlo en nuestro taller cuando te sea cómodo."
+    }
+}
+
+fun generarMensajeCambioEstadoPedido(
+    nombreTaller: String,
+    pedido: PedidoEntity,
+    items: List<PedidoItemEntity>,
+    moneda: String,
+    tipo: TipoMensajeEstadoPedido
+): String {
+    val taller = nombreTaller.trim().ifEmpty { "Giulia Modistería" }
+    val saludo = "Hola *${pedido.clienteNombre}*, te escribimos de *$taller* ✨"
+    val detalleItems = resumenItemsCorto(items, moneda)
+    val restante = (pedido.totalVenta - pedido.montoAbonado).coerceAtLeast(0.0)
+    val sb = StringBuilder()
+    sb.appendLine(saludo)
+    sb.appendLine()
+
+    when (tipo) {
+        TipoMensajeEstadoPedido.EN_ESPERA -> {
+            sb.appendLine("🪡 Tu *Pedido #${pedido.numeroPedido}* está registrado y *en espera* de iniciar confección.")
+            if (detalleItems.isNotEmpty()) {
+                sb.appendLine()
+                sb.appendLine(detalleItems)
+            }
+            sb.appendLine()
+            sb.append("Te avisaremos en cuanto comencemos a prepararlo. ¡Gracias por tu confianza!")
+        }
+        TipoMensajeEstadoPedido.EN_CORTE -> {
+            sb.appendLine("✂️ ¡Buenas noticias! Ya estamos cortando las telas de tu *Pedido #${pedido.numeroPedido}*.")
+            if (detalleItems.isNotEmpty()) {
+                sb.appendLine()
+                sb.appendLine(detalleItems)
+            }
+            sb.appendLine()
+            sb.append("Te mantendremos al tanto del siguiente avance.")
+        }
+        TipoMensajeEstadoPedido.EN_CONFECCION -> {
+            sb.appendLine("🧵 Tu *Pedido #${pedido.numeroPedido}* ya está *en confección* en nuestro taller.")
+            if (detalleItems.isNotEmpty()) {
+                sb.appendLine()
+                sb.appendLine(detalleItems)
+            }
+            sb.appendLine()
+            sb.append("Muy pronto te confirmaremos cuando esté listo para entregar.")
+        }
+        TipoMensajeEstadoPedido.LISTO -> {
+            sb.appendLine("🎉 ¡Tu *Pedido #${pedido.numeroPedido}* ya está *LISTO*!")
+            if (detalleItems.isNotEmpty()) {
+                sb.appendLine()
+                sb.appendLine(detalleItems)
+            }
+            sb.appendLine()
+            sb.appendLine(textoEntregaSugerida(pedido))
+            if (!pedido.pagoRecibido && restante > 0.0) {
+                sb.appendLine()
+                sb.appendLine("*Saldo pendiente:* $moneda${formatearNumero(restante)}")
+            }
+            sb.appendLine()
+            sb.append("Escríbenos por aquí para coordinar la entrega. ¡Te esperamos!")
+        }
+        TipoMensajeEstadoPedido.ABONO_RECIBIDO -> {
+            sb.appendLine("💰 Confirmamos la recepción de tu *abono* para el *Pedido #${pedido.numeroPedido}*.")
+            sb.appendLine()
+            sb.appendLine("*Total del pedido:* $moneda${formatearNumero(pedido.totalVenta)}")
+            sb.appendLine("*Monto abonado:* $moneda${formatearNumero(pedido.montoAbonado)}")
+            sb.appendLine("*Saldo restante:* $moneda${formatearNumero(restante)}")
+            sb.appendLine()
+            sb.append("¡Muchas gracias! Seguimos trabajando en tu pedido.")
+        }
+        TipoMensajeEstadoPedido.PAGO_RECIBIDO -> {
+            sb.appendLine("✅ ¡Confirmamos tu *pago completo* del *Pedido #${pedido.numeroPedido}*!")
+            sb.appendLine()
+            sb.appendLine("*Total cancelado:* $moneda${formatearNumero(pedido.totalVenta)}")
+            sb.appendLine("*Saldo pendiente:* $moneda${formatearNumero(0.0)}")
+            sb.appendLine()
+            val cierre = if (pedido.pedidoListo) {
+                textoEntregaSugerida(pedido)
+            } else {
+                "Tu pedido sigue en marcha y te avisaremos en cuanto esté listo."
+            }
+            sb.append(cierre)
+        }
+        TipoMensajeEstadoPedido.PAGO_PENDIENTE -> {
+            sb.appendLine("ℹ️ Te escribimos respecto al pago de tu *Pedido #${pedido.numeroPedido}*.")
+            sb.appendLine()
+            sb.appendLine("Por el momento aún no registramos tu pago como recibido.")
+            sb.appendLine("*Total:* $moneda${formatearNumero(pedido.totalVenta)}")
+            if (pedido.montoAbonado > 0.0) {
+                sb.appendLine("*Abonado:* $moneda${formatearNumero(pedido.montoAbonado)}")
+                sb.appendLine("*Restante:* $moneda${formatearNumero(restante)}")
+            }
+            sb.appendLine()
+            sb.append("Si ya realizaste el pago, por favor envíanos el comprobante o referencia por aquí para verificarlo de inmediato. 🙏")
+        }
+        TipoMensajeEstadoPedido.CONCRETADO -> {
+            sb.appendLine("🌟 ¡Tu *Pedido #${pedido.numeroPedido}* ha sido completado con éxito!")
+            if (detalleItems.isNotEmpty()) {
+                sb.appendLine()
+                sb.appendLine(detalleItems)
+            }
+            sb.appendLine()
+            sb.appendLine("*Total cancelado:* $moneda${formatearNumero(pedido.totalVenta)}")
+            sb.appendLine()
+            sb.append("¡Muchas gracias por preferir a *$taller*! Esperamos atenderte nuevamente pronto. ✨")
+        }
+    }
+    return sb.toString()
+}
+
 fun generarTextoReciboWhatsApp(
     nombreTaller: String,
     pedido: PedidoEntity,
     items: List<PedidoItemEntity>,
     moneda: String
 ): String {
-    val taller = nombreTaller.trim().ifEmpty { "Giulia Modisteria" }
+    val taller = nombreTaller.trim().ifEmpty { "Giulia Modistería" }
     val estadoPedido = when {
         pedido.concretado -> "Entregado y completado ✅"
         pedido.pedidoListo -> "Pedido listo para entregar ✅"

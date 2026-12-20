@@ -248,7 +248,8 @@ class WebStoreRepository(
                 nombreTrim.isEmpty() ||
                 nombreTrim.equals(LEGACY_TALLER_NAME, ignoreCase = true) ||
                 nombreTrim.equals("SuiteAtelier", ignoreCase = true) ||
-                nombreTrim.equals("Suite Atelier", ignoreCase = true)
+                nombreTrim.equals("Suite Atelier", ignoreCase = true) ||
+                nombreTrim.equals("Giulia Modisteria", ignoreCase = true)
             ) {
                 DEFAULT_TALLER_NAME
             } else {
@@ -307,6 +308,12 @@ class WebStoreRepository(
                 )
             } else if (storeExists) {
                 headerMutableFields["ubicacionTaller"] = FieldValue.delete()
+            }
+            val telefonoLimpio = sanitizeOptional(config.telefonoTaller, 40)
+            if (telefonoLimpio.isNotEmpty()) {
+                headerMutableFields["telefonoTaller"] = telefonoLimpio
+            } else if (storeExists) {
+                headerMutableFields["telefonoTaller"] = FieldValue.delete()
             }
 
             if (storeExists) {
@@ -501,7 +508,7 @@ class WebStoreRepository(
         private const val ESTADO_PENDIENTE = "pendiente"
         private const val ESTADO_IMPORTADO = "importado"
         private const val MAX_BATCH_OPS = 450
-        private const val DEFAULT_TALLER_NAME = "Giulia Modisteria"
+        private const val DEFAULT_TALLER_NAME = "Giulia Modistería"
         private const val LEGACY_TALLER_NAME = "Taller de Corbatines y Tirantes"
         private const val DEFAULT_CURRENCY = "$"
     }

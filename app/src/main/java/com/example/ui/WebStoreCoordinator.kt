@@ -501,6 +501,11 @@ class WebStoreCoordinator(
                         false
                     )
                     webStoreRepository.markWebOrderImported(currentUserId, order.id)
+                }.onFailure { err ->
+                    onStatusMessage(
+                        "No se pudo importar el pedido web de ${order.clienteNombre}: ${err.message ?: "error inesperado"}.",
+                        true
+                    )
                 }
             }
         }

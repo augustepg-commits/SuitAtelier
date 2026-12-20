@@ -227,6 +227,8 @@ service cloud.firestore {
              (!('ubicacionTaller' in data) || isValidUbicacionTaller(data.ubicacionTaller)) &&
              (!('opcionesCatalogoJson' in data) ||
               (data.opcionesCatalogoJson is string && data.opcionesCatalogoJson.size() <= 30000)) &&
+             (!('telefonoTaller' in data) ||
+              (data.telefonoTaller is string && data.telefonoTaller.size() <= 40)) &&
              isValidTimestamps(data);
     }
 
@@ -550,6 +552,7 @@ service cloud.firestore {
                          'cuentasNacionales', 'pagosMoviles', 'binance',
                          'ubicacionTaller',
                          'opcionesCatalogoJson',
+                         'telefonoTaller',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidTienda(incoming(), storeId);
@@ -564,6 +567,7 @@ service cloud.firestore {
                          'cuentasNacionales', 'pagosMoviles', 'binance',
                          'ubicacionTaller',
                          'opcionesCatalogoJson',
+                         'telefonoTaller',
                          'updatedAt'
                        ]) &&
                        incoming().ownerId == existing().ownerId &&

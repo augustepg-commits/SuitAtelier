@@ -54,6 +54,9 @@ object TallerBackupSerializer {
                 if (payload.config.direccionTaller.isNotBlank()) {
                     put("direccionTaller", payload.config.direccionTaller)
                 }
+                if (payload.config.telefonoTaller.isNotBlank()) {
+                    put("telefonoTaller", payload.config.telefonoTaller)
+                }
             })
             put("materiales", JSONArray().apply {
                 payload.materiales.forEach { m ->
@@ -179,13 +182,14 @@ object TallerBackupSerializer {
             val latBackup = configObj?.optDouble("latitudTaller", Double.NaN)?.takeIf { it.isFinite() }
             val lngBackup = configObj?.optDouble("longitudTaller", Double.NaN)?.takeIf { it.isFinite() }
             val config = TallerConfig(
-                nombreTaller = configObj?.optString("nombreTaller", "Giulia Modisteria")
-                    ?.takeIf { it.isNotBlank() } ?: "Giulia Modisteria",
+                nombreTaller = configObj?.optString("nombreTaller", "Giulia Modistería")
+                    ?.takeIf { it.isNotBlank() } ?: "Giulia Modistería",
                 simboloMoneda = configObj?.optString("simboloMoneda", "$")
                     ?.takeIf { it.isNotBlank() } ?: "$",
                 latitudTaller = latBackup,
                 longitudTaller = lngBackup,
-                direccionTaller = configObj?.optString("direccionTaller", "").orEmpty().trim().take(240)
+                direccionTaller = configObj?.optString("direccionTaller", "").orEmpty().trim().take(240),
+                telefonoTaller = configObj?.optString("telefonoTaller", "").orEmpty().trim().take(40)
             )
 
             val materialImages = mutableMapOf<Int, String>()

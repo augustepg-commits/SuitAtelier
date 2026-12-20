@@ -133,9 +133,9 @@ class PaymentMethodsAndBcvTest {
                 referenciaPago = "123456"
             ).getOrThrow()
 
-            assertTrue(fullResult.pagoRecibido)
+            assertFalse(fullResult.pagoRecibido)
             assertEquals(20.0, fullResult.montoAbonado, 0.001)
-            assertTrue(fullResult.notas.contains("Fabricación inmediata"))
+            assertTrue(fullResult.notas.contains("por confirmar"))
             assertTrue(fullResult.notas.contains("Ref: 123456"))
 
             val abonoResult = dao.crearPedidoDesdeWeb(
