@@ -2718,10 +2718,21 @@ main.store-main {
   margin-top: 4px;
   font-size: 0.73rem;
   font-weight: 600;
+  line-height: 1.35;
   color: #8A4B08;
   background: #FFE9CC;
   border-radius: 6px;
-  padding: 2px 7px;
+  padding: 3px 8px;
+}
+
+.warning-detail-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  line-height: 1.45;
+}
+
+.warning-detail-list li + li {
+  margin-top: 4px;
 }
 
 .cart-item-price {

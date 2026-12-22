@@ -353,14 +353,74 @@ function getMissingOptionsForLine(line, product) {
   return missing;
 }
 
-function formatMissingOptionsLabel(missing) {
-  const labels = missing.map((m) => {
-    if (m === "color") return "Color";
-    if (m === "genero") return "Público";
-    if (m === "pliegue") return "Pliegue";
-    return m;
-  });
-  return labels.join(", ");
+function joinSpanishOptions(items, conjunction = "o") {
+  const clean = (items || []).map((x) => String(x || "").trim().toLowerCase()).filter(Boolean);
+  if (clean.length === 0) return "";
+  if (clean.length === 1) return clean[0];
+  if (clean.length === 2) return `${clean[0]} ${conjunction} ${clean[1]}`;
+  return `${clean.slice(0, -1).join(", ")} ${conjunction} ${clean[clean.length - 1]}`;
+}
+
+function describeMissingOption(optionKey, product = null) {
+  const specs = product ? getRequiredOptionSpecs(product) : null;
+  if (optionKey === "color") {
+    return "no has elegido el color";
+  }
+  if (optionKey === "genero") {
+    const genders = specs ? specs.enabledGenders : [];
+    const listText = joinSpanishOptions(genders, "o");
+    return listText
+      ? `no has indicado si es para ${listText}`
+      : "no has indicado si es para caballero o dama";
+  }
+  if (optionKey === "pliegue") {
+    const pleats = specs ? specs.enabledPleats : [];
+    const listText = joinSpanishOptions(pleats, "o");
+    return listText
+      ? `no has indicado si es de ${listText}`
+      : "no has indicado si es de 1 pliegue o 2 pliegues";
+  }
+  return optionKey;
+}
+
+function formatMissingOptionsLabel(missing, product = null) {
+  const parts = (missing || []).map((m) => describeMissingOption(m, product));
+  if (parts.length === 0) return "";
+  const joined = parts.join(" y ");
+  return joined.charAt(0).toUpperCase() + joined.slice(1);
+}
+
+function renderStep1VariantWarning(missingEntries) {
+  if (!el.step1VariantWarning) return;
+  if (!Array.isArray(missingEntries) || missingEntries.length === 0) {
+    el.step1VariantWarning.textContent = "";
+    el.step1VariantWarning.classList.add("hidden");
+    return;
+  }
+  el.step1VariantWarning.textContent = "";
+  const heading = document.createElement("strong");
+  heading.textContent = "Antes de continuar, completa estos detalles:";
+  el.step1VariantWarning.appendChild(heading);
+
+  const list = document.createElement("ul");
+  list.className = "warning-detail-list";
+  for (const entry of missingEntries.slice(0, 4)) {
+    const li = document.createElement("li");
+    const nameEl = document.createElement("strong");
+    nameEl.textContent = `${entry.product.nombre}: `;
+    const reasonEl = document.createElement("span");
+    const parts = entry.missing.map((m) => describeMissingOption(m, entry.product));
+    reasonEl.textContent = `${parts.join(" y ")}.`;
+    li.append(nameEl, reasonEl);
+    list.appendChild(li);
+  }
+  if (missingEntries.length > 4) {
+    const li = document.createElement("li");
+    li.textContent = `Y ${missingEntries.length - 4} artículo(s) más.`;
+    list.appendChild(li);
+  }
+  el.step1VariantWarning.appendChild(list);
+  el.step1VariantWarning.classList.remove("hidden");
 }
 
 function getDefaultLineOptions(product) {
@@ -962,7 +1022,11 @@ function addNewProductCombination(localId) {
       const existing = state.cartItems.find((item) => item.key === key);
       if (existing) {
         state.activeEditKey.set(localId, existing.key);
-        setFormError("Primero elige un color o público en la combinación que ya tienes abierta.");
+        const openMissing = getMissingOptionsForLine(existing, product);
+        const hint = openMissing.length > 0
+          ? formatMissingOptionsLabel(openMissing, product)
+          : "Primero completa las opciones de la combinación que ya tienes abierta";
+        setFormError(`${hint} antes de agregar otra combinación.`);
         updateProductCardDom(localId);
         return;
       }
@@ -1211,7 +1275,7 @@ function buildProductCardElement(product) {
       if (specs.needsGender) {
         const label = document.createElement("p");
         label.className = missing.includes("genero") ? "variant-group-label missing" : "variant-group-label";
-        label.textContent = "Público";
+        label.textContent = "¿Para quién es?";
         panel.appendChild(label);
 
         const wrap = document.createElement("div");
@@ -1232,7 +1296,7 @@ function buildProductCardElement(product) {
       if (specs.needsPleat) {
         const label = document.createElement("p");
         label.className = missing.includes("pliegue") ? "variant-group-label missing" : "variant-group-label";
-        label.textContent = "Pliegue";
+        label.textContent = "Tipo de pliegue";
         panel.appendChild(label);
 
         const wrap = document.createElement("div");
@@ -1254,7 +1318,7 @@ function buildProductCardElement(product) {
       const addComboBtn = document.createElement("button");
       addComboBtn.type = "button";
       addComboBtn.className = "product-add-combo-btn";
-      addComboBtn.textContent = "+ Añadir otro color o público";
+      addComboBtn.textContent = "+ Añadir otra combinación";
       addComboBtn.addEventListener("click", () => addNewProductCombination(product.localId));
       card.appendChild(addComboBtn);
     }
@@ -2865,7 +2929,7 @@ function renderSummaryInto(container, selected, total, extra = {}) {
       if (missing.length > 0) {
         const missTag = document.createElement("span");
         missTag.className = "cart-item-missing-tag";
-        missTag.textContent = `Falta: ${formatMissingOptionsLabel(missing)}`;
+        missTag.textContent = formatMissingOptionsLabel(missing, product);
         info.appendChild(missTag);
       }
 
@@ -3338,18 +3402,11 @@ function validateStep(step, focusFirst = true) {
     }
     const missingEntries = getLinesWithMissingOptions();
     if (missingEntries.length > 0) {
-      const names = missingEntries
-        .slice(0, 3)
-        .map((e) => `${e.product.nombre} (${formatMissingOptionsLabel(e.missing)})`)
-        .join(" • ");
-      if (el.step1VariantWarning) {
-        el.step1VariantWarning.textContent = `Completa las opciones obligatorias antes de continuar: ${names}.`;
-        el.step1VariantWarning.classList.remove("hidden");
-      }
-      setFormError("Faltan opciones obligatorias en uno o más productos de tu pedido.");
+      renderStep1VariantWarning(missingEntries);
+      setFormError("Revisa los detalles que faltan en los artículos marcados arriba antes de continuar.");
       return false;
     }
-    if (el.step1VariantWarning) el.step1VariantWarning.classList.add("hidden");
+    renderStep1VariantWarning([]);
     setFormError("");
     return true;
   }
@@ -3609,18 +3666,7 @@ function renderCart() {
   renderSummaryInto(el.cartSummary, selected, totalAmount, { editable: true });
 
   const missingEntries = getLinesWithMissingOptions();
-  if (el.step1VariantWarning) {
-    if (missingEntries.length > 0) {
-      const names = missingEntries
-        .slice(0, 3)
-        .map((e) => `${e.product.nombre} (${formatMissingOptionsLabel(e.missing)})`)
-        .join(" • ");
-      el.step1VariantWarning.textContent = `Completa las opciones obligatorias antes de continuar: ${names}.`;
-      el.step1VariantWarning.classList.remove("hidden");
-    } else {
-      el.step1VariantWarning.classList.add("hidden");
-    }
-  }
+  renderStep1VariantWarning(missingEntries);
 
   renderStep4SummaryPill(totalAmount);
   renderPaymentSection(totalAmount);
